@@ -26,7 +26,7 @@ public class PageList<T> implements List<T> {
         this.page = page;
         this.queryFunction = queryFunction;
         this.countSupplier = countSupplier;
-        int size = countSupplier.get();
+        this.size = countSupplier.get();
     }
 
     public PageList(Function<BaseCondition.Page, List<T>> queryFunction, Supplier<Integer> supplier) {

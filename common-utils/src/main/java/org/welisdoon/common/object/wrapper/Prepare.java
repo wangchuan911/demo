@@ -26,6 +26,7 @@ import java.util.stream.Stream;
  * @Author Septem
  * @Date 8:48
  */
+@Deprecated
 public class Prepare {
     public final static String SPLITTER = ".";
     static final String logFormat = "%s==> %-6s ==>: %-6s [ %s ] %n";
@@ -39,8 +40,10 @@ public class Prepare {
     }
 
     Prepare(String prepareSql, Map<String, Object> params) {
-        this(prepareSql.replaceAll(MyBatisUtils.PATTERN_STRING, "?"), new LinkedList<>());
-        MyBatisUtils.readSqlTemplate(prepareSql, (name, jdbcType) -> {
+        this.params = new LinkedList<>();
+        for (MyBatisUtils.InputKey inputKey : MyBatisUtils.readSql(prepareSql)) {
+            String name = inputKey.name;
+            String jdbcType = inputKey.type;
             Object value = params.get(name);
             if (value == null || StringUtils.isEmpty(value.toString())) {
                 this.params.add(null);
@@ -51,10 +54,21 @@ public class Prepare {
                     throw new IllegalArgumentException("属性[" + name + "=" + value + "]转sql参数失败：" + e.getMessage(), e);
                 }
             }
-            this.params.add(value);
-        });
-    }
+            int size = 1;
+            if (value instanceof Collection) {
+                this.params.addAll((Collection<?>) value);
+                size = ((Collection<?>) value).size();
+            } else
+                this.params.add(value);
 
+            StringJoiner joiner = new StringJoiner(",");
+            for (int i = 0; i < size; i++) {
+                joiner.add("?");
+            }
+            prepareSql = prepareSql.replace(inputKey.fullName, joiner.toString());
+        }
+        this.sql = prepareSql.replace(Beauty.MARK_1, "").replace(Beauty.MARK_2, "");
+    }
 
     public void query(Connection connection, SqlResult consumer) {
         try {
@@ -72,6 +86,7 @@ public class Prepare {
         }
     }
 
+    @Deprecated
     @FunctionalInterface
     public interface SqlResult {
         boolean apply(ResultSetMetaData resultSetMetaData, ResultSet resultSet) throws SQLException;
@@ -102,6 +117,7 @@ public class Prepare {
         System.out.printf(logFormat, prefix, "TO LOG", "SQL", sql2);
     }
 
+    @Deprecated
     public static abstract class Part {
         protected boolean loaded = false;
         protected final IDataAccessObject.TableRel rel;
@@ -342,6 +358,7 @@ public class Prepare {
         }
     }
 
+    @Deprecated
     public static class MainPart extends Part {
 
         public MainPart(Beauty beauty) {
@@ -421,6 +438,7 @@ public class Prepare {
 
     }
 
+    @Deprecated
     public static abstract class AbstractLeafPart extends Part {
 
         final Map<Part, Collection<SqlMapper.BaseColumn>> relMappers = new HashMap<>();
@@ -549,6 +567,7 @@ public class Prepare {
         }
     }
 
+    @Deprecated
     public static class LeafSinglePart extends AbstractLeafPart {
 
         public LeafSinglePart(int index, IDataAccessObject.TableRel rel) {
@@ -608,6 +627,7 @@ public class Prepare {
 
     }
 
+    @Deprecated
     public static class LeafMultiPart extends AbstractLeafPart {
 
         public LeafMultiPart(int index, IDataAccessObject.TableRel rel) {
@@ -701,6 +721,7 @@ public class Prepare {
 
     }
 
+    @Deprecated
     public static class Parameter {
         Values values = new Values();
         Set<Part> loaded = new HashSet<>();
@@ -716,6 +737,7 @@ public class Prepare {
         }
     }
 
+    @Deprecated
     public interface Result {
         void findLowerValue(String key, Consumer<Result> val);
 
@@ -729,6 +751,7 @@ public class Prepare {
         Object getVal();
     }
 
+    @Deprecated
     public static class Values extends HashMap<String, Result> implements Result {
 
         @Override
@@ -757,6 +780,7 @@ public class Prepare {
         }
     }
 
+    @Deprecated
     public static class MultiValues implements Result {
         List<Values> values = new LinkedList<>();
         PagePrepare prepare;
@@ -813,6 +837,7 @@ public class Prepare {
         }
     }
 
+    @Deprecated
     public static class Value implements Result {
         final Object val;
         final Class<?> type;

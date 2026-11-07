@@ -15,8 +15,11 @@ import java.time.chrono.ChronoLocalDate;
 import java.time.chrono.ChronoLocalDateTime;
 import java.util.*;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * @Classname MyBatisUtils
@@ -29,9 +32,11 @@ public interface MyBatisUtils {
     String PATTERN_STRING = "\\#\\{\\s*(.+?)\\s*(?:\\,\\s*jdbcType\\s*\\=\\s*(\\w+)\\s*)?\\}";
     Pattern PATTERN = Pattern.compile(PATTERN_STRING);
 
-
-    static void readSqlTemplate(String content, BiConsumer<String, String> consumer) {
+    static List<InputKey> readSql(String content) {
+        List<InputKey> inputKeys = new LinkedList<>();
+        Map<String, InputKey> map = new HashMap<>();
         Matcher matcher = PATTERN.matcher(content);
+        int index = 0;
         while (matcher.find()) {
             String sqlType = "UNKNOWN";
             String name;
@@ -44,8 +49,75 @@ public interface MyBatisUtils {
                 default:
                     throw new IllegalStateException("格式错误");
             }
-            consumer.accept(name, sqlType);
+            String fullName = matcher.group(0);
+            InputKey inputKey = map.get(fullName);
+            if (inputKey == null)
+                map.put(fullName, inputKey = new InputKey(fullName, name, sqlType));
+            inputKeys.add(inputKey);
         }
+        map.clear();
+        return inputKeys;
+    }
+
+    public class InputKey {
+        final public String fullName;
+        final public String name;
+        final public String type;
+        public Object value;
+
+        public InputKey(String fullName, String name, String type) {
+            this.fullName = fullName;
+            this.name = name;
+            this.type = type;
+        }
+
+        public String valueChangeSqlInput() {
+            int size;
+            if (value == null) size = 1;
+            else if (value instanceof Collection) size = ((Collection<?>) value).size();
+            else if (value.getClass().isArray()) size = ((Object[]) value).length;
+            else size = 1;
+            StringJoiner joiner = new StringJoiner(",");
+            for (int i = 0; i < size; i++) {
+                joiner.add("?");
+            }
+            return joiner.toString();
+        }
+
+        public Iterator<Object> getValueIterator() {
+            Iterator<Object> iterator;
+            if (value == null) iterator = Stream.of(new Object[]{null}).iterator();
+            else if (value instanceof Collection) iterator = ((Collection) value).iterator();
+            else if (value.getClass().isArray()) iterator = Arrays.stream(((Object[]) value)).iterator();
+            else iterator = Stream.of(value).iterator();
+            return iterator;
+        }
+
+        public String valueChangeSqlValue() {
+            Iterator<Object> iterator = getValueIterator();
+            StringJoiner joiner = new StringJoiner(",");
+            while (iterator.hasNext()) {
+                switch (type) {
+                    case "CLOB":
+                    case "NCLOB":
+                    case "NCHAR":
+                    case "VARCHAR":
+                        joiner.add("'" + iterator.next() + "'");
+                        break;
+                    default:
+                        joiner.add(Objects.toString(iterator.next()));
+                        break;
+                }
+            }
+            return joiner.toString();
+        }
+    }
+
+
+    static void readSqlTemplate(String content, BiConsumer<String, String> consumer) {
+        readSql(content).forEach((inputKey) -> {
+            consumer.accept(inputKey.name, inputKey.type);
+        });
     }
 
     static List<Map.Entry<String, String>> readSqlTemplate(String content) {
@@ -55,6 +127,13 @@ public interface MyBatisUtils {
     }
 
     static Object getValue(String sqlType, Object value) {
+        if (value != null) {
+            if (value instanceof Collection) {
+                return ((Collection) value).stream().map(o -> getValue(sqlType, o)).collect(Collectors.toList());
+            } else if (value.getClass().isArray()) {
+                return Arrays.stream(((Object[]) value)).map(o -> getValue(sqlType, o)).collect(Collectors.toList());
+            }
+        }
         switch (sqlType) {
             case "INTEGER":
             case "SMALLINT":

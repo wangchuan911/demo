@@ -8,6 +8,7 @@ import java.util.Map;
  * @Author Septem
  * @Date 9:32
  */
+@Deprecated
 public abstract class AbstractDataAccessObject implements IDataAccessObject {
     Map<String, Prepare.Result> values;
     State state = State.EMPTY;

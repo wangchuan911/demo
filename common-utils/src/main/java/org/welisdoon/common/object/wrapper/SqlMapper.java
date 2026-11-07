@@ -23,6 +23,8 @@ import java.util.stream.Stream;
  * @Author Septem
  * @Date 18:32
  */
+
+@Deprecated
 public class SqlMapper {
     public static final ThreadLocal<Map<String, DataSource>> DATA_SOURCE_MAP = new ThreadLocal<>();
     final Beauty beauty;
@@ -31,7 +33,7 @@ public class SqlMapper {
         objectScanner.scanTableAnnotation();
         beauty = new Beauty(objectScanner.getTable());
     }
-
+    @Deprecated
     public static class ColumnArg {
         String columnName;
         String objectAlias;
@@ -148,15 +150,15 @@ public class SqlMapper {
         }
     }*/
 
-
+    @Deprecated
     enum Mode {
         Params, Key
     }
-
+    @Deprecated
     public enum Format {
         From, Join, Unknown;
     }
-
+    @Deprecated
     public abstract static class AbstractTable<C extends AbstractTable.AbstractColumn> {
 
         final IDataAccessObject.TableRel rel;
@@ -175,7 +177,7 @@ public class SqlMapper {
             return columns;
         }
 
-
+        @Deprecated
         public abstract static class AbstractColumn<T extends AbstractTable> {
             final T table;
             AbstractColumn<?> parent;
@@ -228,14 +230,14 @@ public class SqlMapper {
 
 
     }
-
+    @Deprecated
     public static class MainTable extends GroupTable {
 
         public MainTable(String name, AbstractTable[] iTables, IDataAccessObject.TableRel rel) {
             super(name, iTables, rel);
         }
     }
-
+    @Deprecated
     public static class GroupTable extends AbstractTable<LinkColumn> {
         String name;
         final AbstractTable[] tables;
@@ -285,7 +287,7 @@ public class SqlMapper {
             return null;
         }
     }
-
+    @Deprecated
     public static class LinkColumn extends AbstractTable.AbstractColumn {
         final AbstractTable.AbstractColumn column;
 
@@ -312,7 +314,7 @@ public class SqlMapper {
             return "LC[" + ((GroupTable) getTable()).name + "][" + column + ']';
         }
     }
-
+    @Deprecated
     public static class BaseTable extends AbstractTable<BaseColumn> {
         final static String JOIN_CUT_POINT = "{{join}}";
         final String tableName;
@@ -359,7 +361,7 @@ public class SqlMapper {
         }
 
     }
-
+    @Deprecated
     public static class BaseColumn extends AbstractTable.AbstractColumn<BaseTable> {
         String columnName;
         String objectAlias;
@@ -441,7 +443,7 @@ public class SqlMapper {
             return "BC[" + getTable().tableAlias + "." + columnName + "]";
         }
     }
-
+    @Deprecated
     public static class Model {
         public static class TableVO {
             final ColumnVO[] columns;
@@ -485,7 +487,7 @@ public class SqlMapper {
             }
         }
     }
-
+    @Deprecated
     public static class DataAccessObjectInfo extends IDataAccessObject.BaseObjectInfo<DataAccessObjectInfo> implements ObjectScanner {
         //        protected Map<String, Method> methodMap;
         protected SqlMapper mapper;
@@ -670,7 +672,7 @@ public class SqlMapper {
 
 
     }
-
+    @Deprecated
     public interface ObjectScanner extends IDataAccessObject.ObjectScanner {
         void scanTableAnnotation(List<Model.TableVO> tableList);
 

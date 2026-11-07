@@ -24,7 +24,7 @@ public interface IDemoRfsEntity extends IDemoServiceEntity {
                     @Database.Part(
                             name = "res.rr_service_entity t1",
                             attrs = {
-                                    @Database.Attr(name = "id", alias = "id", desc = "字段1"),
+                                    @Database.Attr(name = "id", alias = "id", desc = "字段1", classType = Number.class),
                                     @Database.Attr(name = "service_id", alias = "serviceId", desc = "字段1"),
                                     @Database.Attr(name = "entity_id", alias = "entityId", desc = "字段1"),
                                     @Database.Attr(name = "comp_id", alias = "compId", desc = "字段2")

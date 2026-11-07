@@ -62,7 +62,14 @@ public interface SqlBuilder {
             throw new IllegalStateException("写入with as 失败");
         }
 
+        protected void computeDeep(int deep) {
+            for (As as : this) {
+                as.computeDeep(deep);
+            }
+        }
+
         public interface As {
+            void computeDeep(int deep);
         }
 
         public static class SelectAs implements As {
@@ -78,7 +85,7 @@ public interface SqlBuilder {
             @Override
             public String toString() {
                 Predicate<Property> old = select.propertyFilter;
-                select.propertyFilter = property -> true;
+                select.propertyFilter = Select.defaultPropertyFilter;
                 String text = MessageFormat.format("{0} AS (\n{1}\n)", name, select.toString());
                 select.propertyFilter = old;
                 return text;
@@ -110,6 +117,11 @@ public interface SqlBuilder {
                     return new Property(new BaseColumn(join, "\"" + property.name + "\""), property.name, property.type);
                 }).forEach(join.columns::add);
             }
+
+            @Override
+            public void computeDeep(int deep) {
+                select.deep = deep + 1;
+            }
         }
     }
 
@@ -118,32 +130,28 @@ public interface SqlBuilder {
         public WithAs withAs = new WithAs();
         public List<Join> joins = new LinkedList<>();
         public boolean distinct = false;
-        public boolean count = false;
-        public Predicate<Property> propertyFilter = property -> true;
+        public final static Property hasData = new Property(null, "hasData", Byte.class) {
+            @Override
+            protected String toColumn() {
+                return "1";
+            }
+        };
+        public final static Property count = new Property(null, "resultCount", Long.class) {
+            @Override
+            protected String toColumn() {
+                return "count(1)";
+            }
+        };
+        public final static Predicate<Property> defaultPropertyFilter = property -> property != hasData && property != count;
 
-        public Select() {
-            this(null, null);
-        }
+        public Predicate<Property> propertyFilter = defaultPropertyFilter;
 
         public Select(String table, String alias) {
             super(table, alias);
         }
 
-        public Select set(String table, String alias, EqualCondition condition, Condition... conditions) {
-            if (this.table != null) {
-                Join join = new Join(this.table, this.alias);
-                join.conditions.add(condition);
-                for (Condition condition1 : conditions) {
-                    join.conditions.add(condition1);
-                }
-            }
-            this.table = table;
-            this.alias = alias;
-            return this;
-        }
-
         public WithAs.SelectAs addWithAs(String prefix, Select select1) {
-            return withAs.add(prefix + select1.alias + "_" + this.withAs.size(), select1);
+            return withAs.add(prefix + select1.toAlias() + "_" + this.withAs.size(), select1);
         }
 
         protected Iterator<Join> getAllJoins() {
@@ -177,25 +185,47 @@ public interface SqlBuilder {
             return this;
         }
 
+        protected void computeDeep() {
+            for (Join join : this.joins) {
+                join.deep = this.deep;
+                for (Condition condition : join.conditions) {
+                    if (condition instanceof Select) ((Join) condition).deep = this.deep + 1;
+                    if (condition instanceof UnionSelect)
+                        ((UnionSelect) condition).forEach(select -> select.deep = this.deep + 1);
+                }
+            }
+            for (Condition condition : this.conditions) {
+                if (condition instanceof Select) ((Join) condition).deep = this.deep + 1;
+                if (condition instanceof UnionSelect)
+                    ((UnionSelect) condition).forEach(select -> select.deep = this.deep + 1);
+            }
+            withAs.computeDeep(this.deep);
+        }
+
         @Override
         public String toString() {
-            return MessageFormat.format("{6}SELECT{5}{4} \n  FROM {0} AS {1} {2} \n WHERE {3}{7}",
-                    table,
-                    alias,
+            this.computeDeep();
+            String s = MessageFormat.format("{6}SELECT{5}{4} \n  FROM {0} AS {1} {2} \n WHERE {3}",
+                    toTable(),
+                    toAlias(),
                     joins.stream().map(Join::toString).collect(Collectors.joining(" ")),
                     conditions.stream().map(Object::toString).collect(Collectors.joining("\n   AND ")),
-                    count ? "count(1) AS \"count\"" : Stream.of(columns.stream().filter(propertyFilter), joins.stream().flatMap(join -> join.columns.stream().filter(propertyFilter))).flatMap(propertyStream -> propertyStream.map(Property::toString)).collect(Collectors.joining(",")),
-                    !count && distinct ? " distinct " : " ",
-                    withAs,
-                    page == null ? "" : MessageFormat.format(" limit {0} offset {1}", new Input("_page.pageSize", Number.class), new Input("_page.start", Number.class))
+                    Stream.of(Stream.of(count, hasData).filter(propertyFilter), columns.stream().filter(propertyFilter), joins.stream().flatMap(join -> join.columns.stream().filter(propertyFilter))).flatMap(propertyStream -> propertyStream.map(Property::toString)).collect(Collectors.joining(",")),
+                    distinct ? " distinct " : " ",
+                    withAs
             );
+            if (page != null) {
+                PageFormat format = PageFormat.getFormat(null);
+                s = format.bodyChanger.apply(s);
+            }
+            return s;
         }
     }
 
     class Property {
-        public BaseColumn column;
-        public String name;
-        public Class<?> type;
+        final public BaseColumn column;
+        final public String name;
+        final public Class<?> type;
 
         public Property(BaseColumn column, String name, Class<?> type) {
             this.column = column;
@@ -219,11 +249,12 @@ public interface SqlBuilder {
     }
 
     class Join {
-        public String table;
-        public String alias;
-        public List<Property> columns = new LinkedList<>();
-        public List<Condition> conditions = new LinkedList<>();
+        final public String table;
+        final public String alias;
+        final public List<Property> columns = new LinkedList<>();
+        final public List<Condition> conditions = new LinkedList<>();
         public boolean left = false;
+        int deep = 0;
 
         public Join(String table, String alias, Condition... conditions) {
             this.table = table;
@@ -236,7 +267,7 @@ public interface SqlBuilder {
         public Join addInputCondition(Map<String, Object> params, String prefix) {
             for (SqlBuilder.Property column : this.columns) {
                 if (params.containsKey(column.name)) {
-                    this.conditions.add(new SqlBuilder.InputCondition(column.column, prefix + column.name, column.type));
+                    this.conditions.add(new SqlBuilder.InputCondition(column.column, prefix + column.name, column.type, params.get(column.name)));
                 }
             }
             return this;
@@ -251,12 +282,33 @@ public interface SqlBuilder {
             return null;
         }
 
+        protected String toAlias() {
+            return alias + "_" + deep;
+        }
+
+        protected String toTable() {
+            if (table.contains(".")) {
+                String s = toSchema();
+                String table1 = table.substring(table.indexOf(".") + 1);
+                if (!"default".equals(s)) {
+                    return DataSourceUtils.toSchema(s) + "." + table1;
+                }
+                return table1;
+            }
+            return table;
+        }
+
+        protected String toSchema() {
+            if (table.contains("."))
+                return table.substring(0, table.indexOf("."));
+            return "default";
+        }
 
         @Override
         public String toString() {
             return MessageFormat.format("\n  {3}JOIN {0} AS {1} \n    ON {2}",
-                    table,
-                    alias,
+                    toTable(),
+                    toAlias(),
                     conditions.stream().map(Object::toString).collect(Collectors.joining("\n   AND ")),
                     left ? "LEFT " : "");
         }
@@ -291,7 +343,7 @@ public interface SqlBuilder {
 
         @Override
         public String toString() {
-            return MessageFormat.format("{0}{1}{2}", join.alias == null ? "" : join.alias,
+            return MessageFormat.format("{0}{1}{2}", join.alias == null ? "" : join.toAlias(),
                     join.alias == null || join.alias.isEmpty() ? "" : ".",
                     name);
         }
@@ -370,16 +422,13 @@ public interface SqlBuilder {
             for (Condition condition : conditions) {
                 this.conditions.add(condition);
             }
+            this.propertyFilter = property -> property == Select.hasData;
         }
 
         @Override
         public String toString() {
-            return MessageFormat.format("{5} (\n{4}SELECT 1 \n  FROM {0} AS {1} {2} \n WHERE {3}\n)",
-                    table,
-                    alias,
-                    joins.stream().map(Join::toString).collect(Collectors.joining(" ")),
-                    conditions.stream().map(Object::toString).collect(Collectors.joining("\n   AND ")),
-                    withAs,
+            return MessageFormat.format("{1} (\n{0})",
+                    super.toString(),
                     isNot ? "NOT EXISTS" : "EXISTS"
             );
         }
@@ -387,6 +436,7 @@ public interface SqlBuilder {
 
     class UnionSelect extends LinkedList<Select> {
         boolean distinct;
+        public Predicate<Property> propertyFilter = property -> property == Select.hasData;
 
         public UnionSelect add(String table, String alias, Condition... conditions) {
             Select select = new Select(table, alias);
@@ -400,14 +450,8 @@ public interface SqlBuilder {
         @Override
         public String toString() {
             return this.stream().map(select1 -> {
-                return MessageFormat.format(
-                        "{4}SELECT 1 \n  FROM {0} AS {1} {2} \n WHERE {3}",
-                        select1.table,
-                        select1.alias,
-                        select1.joins.stream().map(Join::toString).collect(Collectors.joining(" ")),
-                        select1.conditions.stream().map(Object::toString).collect(Collectors.joining("\n   AND ")),
-                        select1.withAs
-                );
+                select1.propertyFilter = this.propertyFilter;
+                return select1.toString();
             }).collect(Collectors.joining("\n UNION" + (distinct ? "\n" : " ALL\n")));
         }
     }
@@ -443,8 +487,9 @@ public interface SqlBuilder {
         Column aColumn;
         String name;
         Input input;
+        Object value;
 
-        public InputCondition(Column aColumn, String name, Class<?> type) {
+        public InputCondition(Column aColumn, String name, Class<?> type, Object value) {
             this.aColumn = aColumn;
             this.name = name;
             this.input = new Input(name, type);
@@ -452,6 +497,9 @@ public interface SqlBuilder {
 
         @Override
         public String toString() {
+            if (value != null && (value instanceof Collection || value.getClass().isArray())) {
+                return aColumn + "in (" + input + ")";
+            }
             return aColumn + "=" + input;
         }
     }

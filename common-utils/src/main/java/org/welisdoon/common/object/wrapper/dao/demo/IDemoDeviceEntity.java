@@ -18,7 +18,7 @@ import java.math.BigDecimal;
                 @Database.Part(
                         name = "res.cm_device t1",
                         attrs = {
-                                @Database.Attr(name = "id", alias = "id", desc = "字段1"),
+                                @Database.Attr(name = "id", alias = "id", desc = "字段1", classType = Number.class),
                                 @Database.Attr(name = "code", alias = "code", desc = "字段2")
                         }),
         })

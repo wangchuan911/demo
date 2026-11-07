@@ -19,6 +19,7 @@ import java.util.function.Function;
  * @Author Septem
  * @Date 17:46
  */
+@Deprecated
 public class PagePrepare extends Prepare {
     final BaseCondition.Page page;
     final PageFormat format;
@@ -87,14 +88,14 @@ public class PagePrepare extends Prepare {
         }
     }
 
-
+    @Deprecated
     public interface PageFormat {
         String pageBody(String s);
 
         Map.Entry<Integer, Integer>[] getPageParam(int size, BaseCondition.Page page);
 
     }
-
+    @Deprecated
     public enum DefaultPageFormat implements PagePrepare.PageFormat {
         mysql((s) -> s + " limit ? offset ?", (length, page1) -> {
             return new Map.Entry[]{Map.entry(length - 2, page1.getStart()), Map.entry(length - 1, page1.getPageSize())};

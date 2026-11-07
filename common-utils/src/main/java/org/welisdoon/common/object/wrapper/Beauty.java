@@ -20,6 +20,7 @@ import java.util.stream.Stream;
  * @Author Septem
  * @Date 18:22
  */
+@Deprecated
 public class Beauty {
     final Set<RelCol> relCols = new HashSet<>();
     final Set<RelTab> relTabs = new HashSet<>();

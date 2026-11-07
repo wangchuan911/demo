@@ -1,10 +1,12 @@
 package org.welisdoon.common.object.wrapper.dao.base;
 
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.welisdoon.common.object.PageList;
 import org.welisdoon.common.object.wrapper.dao.annotation.Database;
 import org.welisdoon.common.object.wrapper.dao.demo.IDemoLinkEntity;
 import org.welisdoon.common.object.wrapper.dao.demo.IDemoRfsEntity;
+import org.welisdoon.common.object.wrapper.database.DataSourceUtils;
 import org.welisdoon.common.object.wrapper.database.SqlBuilder;
 
 import java.util.*;
@@ -19,29 +21,29 @@ import java.util.stream.Stream;
  * @Author Septem
  * @Date 17:00
  */
-class AnnotationBuildInfo implements IEntity.BuildInfo {
+public class AnnotationEntityBuilder implements IEntity.BuildInfo {
     static final Pattern COLUMN = Pattern.compile("(\\w+)\\.(\\w+)");
     static final Pattern TABLE = Pattern.compile("(\\w+\\.\\w+)\\s+(\\w+)");
-    static final Map<Class<? extends IEntity>, List<AnnotationBuildInfo>> cache = new HashMap<>();
+    static final Map<Class<? extends IEntity>, List<AnnotationEntityBuilder>> cache = new HashMap<>();
 
     final Class<? extends IEntity> type;
     final Class<? extends IEntity> wrapType = null;
     final String name;
-    final AnnotationBuildInfo parent;
-    final List<AnnotationBuildInfo> children = new LinkedList<>();
+    final AnnotationEntityBuilder parent;
+    final List<AnnotationEntityBuilder> children = new LinkedList<>();
     final Database.Part[] parts;
     final Database.Feature feature;
     final Map<String, List<Database.Relation>> relations;
     final SqlBuilder.SelectGroup selectGroup;
     final String id;
 
-    protected AnnotationBuildInfo(Class<? extends IEntity> aClass) {
-        AnnotationBuildInfo parent = null;
+    protected AnnotationEntityBuilder(Class<? extends IEntity> aClass) {
+        AnnotationEntityBuilder parent = null;
         type = aClass;
         if (!aClass.isInterface()) throw new IllegalStateException("只支持interface");
         for (Class<?> anInterface : aClass.getInterfaces()) {
             if (IEntity.class.isAssignableFrom(anInterface) && IEntity.class != anInterface) {
-                parent = AnnotationBuildInfo.get((Class<? extends IEntity>) anInterface);
+                parent = AnnotationEntityBuilder.get((Class<? extends IEntity>) anInterface);
                 parent.children.add(this);
                 break;
             }
@@ -82,19 +84,45 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
         return tableMatcher;
     }
 
-    public IEntity toEntity(LazyEntityPageList.LazyEntity entity) {
+    public class DelayLoadEntity implements IEntity<Object> {
+        IEntity<?> wrapper;
+        boolean loaded = false;
+        AnnotationEntityBuilder builder;
+        Map<String, Object> params;
+
+        DelayLoadEntity(AnnotationEntityBuilder buildInfo, Map<String, Object> map) {
+            this.builder = buildInfo;
+            this.params = map;
+        }
+
+
+        @Override
+        public Map<String, Object> data() {
+            return params;
+        }
+
+        public <T> T build() {
+            if (!loaded) {
+                loaded = true;
+                wrapper = this.builder.toEntity(this);
+            }
+            return (T) wrapper;
+        }
+    }
+
+    public <T> IEntity<T> toEntity(DelayLoadEntity entity) {
         Set<String> keys = new HashSet<>();
         String key;
         for (SqlBuilder.SelectGroup.Member member : this.selectGroup) {
-            if (member.query instanceof AnnotationBuildInfo.SimpleQuery) {
-                for (SqlBuilder.Property column : ((AnnotationBuildInfo.SimpleQuery) member.query).select.columns) {
+            if (member.query instanceof AnnotationEntityBuilder.SimpleQuery) {
+                for (SqlBuilder.Property column : ((AnnotationEntityBuilder.SimpleQuery) member.query).select.columns) {
                     key = column.name;
                     if (entity.data().containsKey(key)) continue;
                     entity.data().put(key, member.query);
                     keys.add(key);
                 }
-            } else if (member.query instanceof AnnotationBuildInfo.LazyQuery) {
-                key = ((AnnotationBuildInfo.LazyQuery) member.query).name;
+            } else if (member.query instanceof AnnotationEntityBuilder.LazyQuery) {
+                key = ((AnnotationEntityBuilder.LazyQuery) member.query).name;
                 if (entity.data().containsKey(key)) continue;
                 entity.data().put(key, member.query);
                 keys.add(key);
@@ -109,7 +137,7 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
             }
             return false;
         })) {
-            for (AnnotationBuildInfo child : children) {
+            for (AnnotationEntityBuilder child : children) {
                 IEntity entity1 = child.toEntity(entity);
                 if (entity1 != null) {
                     return entity1;
@@ -278,7 +306,7 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
             if (stringListEntry.getValue().size() == 1) {
                 Database.Relation relation = stringListEntry.getValue().get(0);
                 if (!hasParams(relation, cache.condition)) continue;
-                AnnotationBuildInfo annotationBuildInfo = AnnotationBuildInfo.get(relation.target());
+                AnnotationEntityBuilder annotationBuildInfo = AnnotationEntityBuilder.get(relation.target());
                 QueryParameter cache1 = cache.subParameter(relation.alias());
                 annotationBuildInfo.buildQuerySelect(cache1);
                 SqlBuilder.Select select1 = cache1.main;
@@ -294,7 +322,7 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
                 SqlBuilder.UnionExists exists = new SqlBuilder.UnionExists(false);
                 SqlBuilder.Join join1 = Stream.of(Stream.of(cache.main), cache.main.joins.stream()).flatMap(stream -> stream).filter(join -> join.columns.stream().anyMatch(property -> selfAttr.contains(property.name))).reduce((join, join2) -> join2).orElseThrow(() -> new IllegalStateException("没有找到对应的属性:" + selfAttr));
                 for (Database.Relation relation : stringListEntry.getValue()) {
-                    AnnotationBuildInfo annotationBuildInfo = AnnotationBuildInfo.get(relation.target());
+                    AnnotationEntityBuilder annotationBuildInfo = AnnotationEntityBuilder.get(relation.target());
                     QueryParameter cache1 = cache.subParameter(relation.alias());
                     annotationBuildInfo.buildQuerySelect(cache1);
                     SqlBuilder.Select select1 = cache1.main;
@@ -429,7 +457,7 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
         Iterator<Database.Relation> iterator = Arrays.stream(type.getAnnotationsByType(Database.Relation.class)).iterator();
         while (iterator.hasNext()) {
             Database.Relation relation = iterator.next();
-            AnnotationBuildInfo annotationBuildInfo = get(relation.target());
+            AnnotationEntityBuilder annotationBuildInfo = get(relation.target());
             SqlBuilder.SelectGroup.Member member = new SqlBuilder.SelectGroup.Member();
             SqlBuilder.SelectGroup.Query query = relation.one2More() ? new LazyQuery2(annotationBuildInfo, relation) : new LazyQuery(annotationBuildInfo, relation);
             member.level = relation.one2More() ? SqlBuilder.SelectGroup.Level.Multi : SqlBuilder.SelectGroup.Level.Weak;
@@ -440,24 +468,24 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
 
 
     public static <T extends IEntity> List<T> query(Class<T> type, Map<String, Object> params) {
-        AnnotationBuildInfo annotationBuildInfo = AnnotationBuildInfo.get(type);
+        AnnotationEntityBuilder annotationBuildInfo = AnnotationEntityBuilder.get(type);
         return annotationBuildInfo.query(params);
     }
 
     public static <T extends IEntity> int count(Class<T> type, Map<String, Object> params) {
-        AnnotationBuildInfo annotationBuildInfo = AnnotationBuildInfo.get(type);
+        AnnotationEntityBuilder annotationBuildInfo = AnnotationEntityBuilder.get(type);
         return annotationBuildInfo.count(params);
     }
 
     public static <T extends IEntity> T get(Class<T> type, Object id) {
-        AnnotationBuildInfo annotationBuildInfo = AnnotationBuildInfo.get(type);
+        AnnotationEntityBuilder annotationBuildInfo = AnnotationEntityBuilder.get(type);
         return annotationBuildInfo.get(id);
     }
 
     public <T extends IEntity> T get(Object id) {
         Map<String, Object> map = new HashMap<>();
         map.put(this.id, id);
-        return new LazyEntityPageList.LazyEntity(this, map).build();
+        return new DelayLoadEntity(this, map).build();
     }
 
     protected void toJoin(Database.Part part, QueryParameter cache, SqlBuilder.Select select) {
@@ -553,20 +581,20 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
         throw new IllegalStateException(aClass + "未定义Database.Main注解");
     }
 
-    static AnnotationBuildInfo get(Class<? extends IEntity> anInterface) {
+    static AnnotationEntityBuilder get(Class<? extends IEntity> anInterface) {
         Class<? extends IEntity> aClass = getMain(anInterface);
-        for (AnnotationBuildInfo info : cache.getOrDefault(aClass, Collections.emptyList())) {
+        for (AnnotationEntityBuilder info : cache.getOrDefault(aClass, Collections.emptyList())) {
             if (info.type == anInterface) {
                 return info;
             }
         }
         synchronized (cache) {
-            for (AnnotationBuildInfo info : cache.getOrDefault(aClass, Collections.emptyList())) {
+            for (AnnotationEntityBuilder info : cache.getOrDefault(aClass, Collections.emptyList())) {
                 if (info.type == anInterface) {
                     return info;
                 }
             }
-            return new AnnotationBuildInfo(anInterface);
+            return new AnnotationEntityBuilder(anInterface);
         }
     }
 
@@ -619,11 +647,11 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
 
     public static class LazyQuery implements SqlBuilder.SelectGroup.Query {
         public String name;
-        public AnnotationBuildInfo buildInfo;
+        public AnnotationEntityBuilder builder;
         public Map<String, String> relCols = new HashMap<>();
 
-        protected LazyQuery(AnnotationBuildInfo buildInfo, Database.Relation relation) {
-            this.buildInfo = buildInfo;
+        protected LazyQuery(AnnotationEntityBuilder buildInfo, Database.Relation relation) {
+            this.builder = buildInfo;
             this.name = relation.alias() + ".";
             for (Database.AttrToAttr attrToAttr : relation.rel()) {
                 relCols.put(attrToAttr.self(), attrToAttr.target());
@@ -641,18 +669,18 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
         @Override
         public void load(String s, Map<String, Object> map) {
             Map<String, Object> map1 = toMap(map);
-            map.put(name.substring(0, name.indexOf(".")), buildInfo.query(map1).stream().findFirst().orElse(null));
+            map.put(name.substring(0, name.indexOf(".")), builder.query(map1).stream().findFirst().orElse(null));
         }
 
         @Override
         public String toString() {
-            return "\n懒加载[" + name + "]==>" + buildInfo.type + "\n";
+            return "\n懒加载[" + name + "]==>" + builder.type + "\n";
         }
     }
 
     public static class LazyQuery2 extends LazyQuery {
 
-        protected LazyQuery2(AnnotationBuildInfo buildInfo, Database.Relation relation) {
+        protected LazyQuery2(AnnotationEntityBuilder buildInfo, Database.Relation relation) {
             super(buildInfo, relation);
         }
 
@@ -660,7 +688,7 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
         public void load(String s, Map<String, Object> map) {
             Map<String, Object> map1 = toMap(map);
             String key = name.substring(0, name.indexOf("."));
-            map.put(key, buildInfo.query(map1));
+            map.put(key, builder.query(map1));
         }
     }
 
@@ -677,13 +705,32 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
                 }
             }
         }
-        return new LazyEntityPageList<T>(new PageList<LazyEntityPageList.LazyEntity>(page -> {
-            return List.of();
+        return new LazyEntityPageList<T>(new PageList<DelayLoadEntity>(page -> {
+            try {
+                select.propertyFilter = SqlBuilder.Select.defaultPropertyFilter;
+                map1.put("_page", page);
+                List<DelayLoadEntity> query = DataSourceUtils.query(select, map1).stream().map(map -> new DelayLoadEntity(this, map)).collect(Collectors.toList());
+                return query;
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException(e.getMessage(), e);
+            }
         }, () -> {
             try {
-                select.count = true;
+                select.propertyFilter = property -> property == SqlBuilder.Select.count;
+                try {
+                    List<Map<String, Object>> query = DataSourceUtils.query(select, map1);
+                    if (query.isEmpty())
+                        return 0;
+                    else MapUtils.getIntValue(query.get(0), SqlBuilder.Select.count.name, 0);
+                } catch (RuntimeException e) {
+                    throw e;
+                } catch (Throwable e) {
+                    throw new IllegalStateException(e.getMessage(), e);
+                }
             } finally {
-                select.count = false;
+                select.propertyFilter = SqlBuilder.Select.defaultPropertyFilter;
             }
             return 0;
         }));
@@ -693,7 +740,7 @@ class AnnotationBuildInfo implements IEntity.BuildInfo {
         QueryParameter queryParameter = new QueryParameter(map1);
         buildQuerySelect(queryParameter);
         SqlBuilder.Select select = queryParameter.main;
-        select.count = true;
+        select.propertyFilter = property -> property == SqlBuilder.Select.count;
         System.out.println(select);
         return 0;
     }

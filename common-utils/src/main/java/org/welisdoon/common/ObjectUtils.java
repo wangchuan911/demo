@@ -5,8 +5,10 @@ import java.lang.annotation.Repeatable;
 import java.lang.reflect.*;
 import java.util.*;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.*;
-import java.util.stream.Collectors;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * @Classname ObjectUtils
@@ -33,6 +35,19 @@ public class ObjectUtils {
         }
         return map.get(key);
     }
+
+    public static <T, E extends Throwable> T getValueOrNewSafe(ThreadLocal<T> local, IfNull<T, E> function) throws E {
+        if (local.get() == null) {
+            synchronized (local) {
+                if (local.get() == null) {
+                    T v = function.get();
+                    local.set(v);
+                }
+            }
+        }
+        return local.get();
+    }
+
 
     public static <T, K> K synchronizedGet(final T lockObject, final Function<T, K> get, final Function<T, K> create) {
         K k;

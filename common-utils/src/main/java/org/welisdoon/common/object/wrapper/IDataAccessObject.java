@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
  * @Author Septem
  * @Date 9:28
  */
+@Deprecated
 public interface IDataAccessObject {
 
     Map<Class<?>, IDataAccessObject.BaseObjectInfo> CLASS_METHOD = new HashMap<>();

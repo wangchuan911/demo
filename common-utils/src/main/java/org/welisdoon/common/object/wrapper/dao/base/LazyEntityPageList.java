@@ -15,9 +15,9 @@ import java.util.stream.StreamSupport;
  */
 public class LazyEntityPageList<T extends IEntity> implements List<T> {
 
-    PageList<LazyEntity> list;
+    PageList<AnnotationEntityBuilder.DelayLoadEntity> list;
 
-    public LazyEntityPageList(PageList<LazyEntity> list) {
+    public LazyEntityPageList(PageList<AnnotationEntityBuilder.DelayLoadEntity> list) {
         this.list = list;
     }
 
@@ -38,7 +38,7 @@ public class LazyEntityPageList<T extends IEntity> implements List<T> {
 
     @Override
     public Iterator<T> iterator() {
-        return new LazyEntityPageIterator<T>((PageIterator<LazyEntity>) list.iterator());
+        return new LazyEntityPageIterator<T>((PageIterator<AnnotationEntityBuilder.DelayLoadEntity>) list.iterator());
     }
 
     @Override
@@ -94,9 +94,8 @@ public class LazyEntityPageList<T extends IEntity> implements List<T> {
 
     @Override
     public T get(int index) {
-        LazyEntity lazyEntity = list.get(index);
-
-        return (T) lazyEntity;
+        AnnotationEntityBuilder.DelayLoadEntity lazyEntity = list.get(index);
+        return (T) lazyEntity.build();
     }
 
     private String outOfBoundsMsg(int index) {
@@ -172,35 +171,11 @@ public class LazyEntityPageList<T extends IEntity> implements List<T> {
         return StreamSupport.stream(spliterator(), true);
     }
 
-    protected static class LazyEntity implements IEntity<Object> {
-        IEntity builder;
-        boolean loaded = false;
-        AnnotationBuildInfo buildInfo;
-        Map<String, Object> params;
-
-        LazyEntity(AnnotationBuildInfo buildInfo, Map<String, Object> map) {
-            this.buildInfo = buildInfo;
-            this.params = map;
-        }
-
-        <T> T build() {
-            if (!loaded) {
-                loaded = true;
-                builder = buildInfo.toEntity(this);
-            }
-            return (T) builder;
-        }
-
-        @Override
-        public Map<String, Object> data() {
-            return params;
-        }
-    }
 
     static class LazyEntityPageIterator<T> implements ListIterator<T> {
-        PageIterator<LazyEntity> iterator;
+        PageIterator<AnnotationEntityBuilder.DelayLoadEntity> iterator;
 
-        public LazyEntityPageIterator(PageIterator<LazyEntity> iterator) {
+        public LazyEntityPageIterator(PageIterator<AnnotationEntityBuilder.DelayLoadEntity> iterator) {
             this.iterator = iterator;
         }
 
