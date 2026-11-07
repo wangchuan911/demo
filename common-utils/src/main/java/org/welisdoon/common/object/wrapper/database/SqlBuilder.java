@@ -14,8 +14,8 @@ import java.util.stream.Stream;
  * @Author Septem
  * @Date 20:00
  */
-public class SqlBuilder {
-    public WithAs withAs = new WithAs();
+public interface SqlBuilder {
+    /*public WithAs withAs = new WithAs();
     public List<Select> select;
     public boolean distinct = false;
 
@@ -32,9 +32,9 @@ public class SqlBuilder {
                 select.stream().map(Select::toString).collect(Collectors.joining(" UNION " + (distinct ? "" : " ALL "))),
                 select.size() > 1 ? ")" : ""
         );
-    }
+    }*/
 
-    public static class WithAs extends LinkedList<WithAs.As> {
+    class WithAs extends LinkedList<WithAs.As> {
 
         @Override
         public String toString() {
@@ -113,7 +113,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class Select extends Join {
+    class Select extends Join {
         BaseCondition.Page page;
         public WithAs withAs = new WithAs();
         public List<Join> joins = new LinkedList<>();
@@ -192,7 +192,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class Property {
+    class Property {
         public BaseColumn column;
         public String name;
         public Class<?> type;
@@ -218,7 +218,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class Join {
+    class Join {
         public String table;
         public String alias;
         public List<Property> columns = new LinkedList<>();
@@ -262,10 +262,10 @@ public class SqlBuilder {
         }
     }
 
-    public interface Condition {
+    interface Condition {
     }
 
-    public static class RangeCondition implements Condition {
+    class RangeCondition implements Condition {
         public Column column;
         public List<Column> columns = new LinkedList<>();
         public boolean isNot;
@@ -276,11 +276,11 @@ public class SqlBuilder {
         }
     }
 
-    public interface Column {
+    interface Column {
 
     }
 
-    public static class BaseColumn implements Column {
+    class BaseColumn implements Column {
         public Join join;
         public String name;
 
@@ -298,7 +298,7 @@ public class SqlBuilder {
     }
 
 
-    public static class ColumnWithDefault extends Property {
+    class ColumnWithDefault extends Property {
         public Object defaultVal;
         public Class<?> type;
 
@@ -323,7 +323,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class Input extends BaseColumn {
+    class Input extends BaseColumn {
         Class inputType;
 
         public Input(String name, Class inputType) {
@@ -344,7 +344,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class SimpleCondition implements Condition {
+    class SimpleCondition implements Condition {
         public Column aColumn;
         public Column zColumn;
         public String express;
@@ -361,7 +361,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class Exists extends Select implements Condition {
+    class Exists extends Select implements Condition {
         boolean isNot;
 
         public Exists(String table, String alias, boolean isNot, Condition... conditions) {
@@ -385,7 +385,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class UnionSelect extends LinkedList<Select> {
+    class UnionSelect extends LinkedList<Select> {
         boolean distinct;
 
         public UnionSelect add(String table, String alias, Condition... conditions) {
@@ -412,7 +412,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class UnionExists extends UnionSelect implements Condition {
+    class UnionExists extends UnionSelect implements Condition {
         boolean isNot;
 
         public UnionExists(boolean isNot) {
@@ -432,14 +432,14 @@ public class SqlBuilder {
         }
     }
 
-    public static class EqualCondition extends SimpleCondition {
+    class EqualCondition extends SimpleCondition {
 
         public EqualCondition(Column aColumn, Column zColumn) {
             super(aColumn, zColumn, "=");
         }
     }
 
-    public static class InputCondition implements Condition {
+    class InputCondition implements Condition {
         Column aColumn;
         String name;
         Input input;
@@ -456,7 +456,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class SelectGroup extends LinkedList<SelectGroup.Member> {
+    class SelectGroup extends LinkedList<SelectGroup.Member> {
 
         public static class Member {
             public Query query;
@@ -480,7 +480,7 @@ public class SqlBuilder {
         }
     }
 
-    public static class ConstCondition implements Condition {
+    class ConstCondition implements Condition {
         Column aColumn;
         String[] value;
         String operation;
