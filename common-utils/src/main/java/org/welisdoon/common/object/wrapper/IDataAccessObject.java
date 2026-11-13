@@ -72,6 +72,7 @@ public interface IDataAccessObject {
 
     <T> List<T> loadsLocal(String key);
 
+    @Deprecated
     @Target({ElementType.TYPE})
     @Retention(RetentionPolicy.RUNTIME)
     @interface DataFuture {
@@ -80,6 +81,7 @@ public interface IDataAccessObject {
         FutureExpress[] filter();
     }
 
+    @Deprecated
     @Target({ElementType.TYPE})
     @Retention(RetentionPolicy.RUNTIME)
     @interface FutureExpress {
@@ -88,12 +90,14 @@ public interface IDataAccessObject {
         String[] values();
     }
 
+    @Deprecated
     @Target({ElementType.TYPE})
     @Retention(RetentionPolicy.RUNTIME)
     @interface Tables {
         Table[] value();
     }
 
+    @Deprecated
     @Target({ElementType.TYPE})
     @Retention(RetentionPolicy.RUNTIME)
     @Repeatable(Tables.class)
@@ -113,6 +117,7 @@ public interface IDataAccessObject {
 
     }
 
+    @Deprecated
     @Target({ElementType.TYPE})
     @Retention(RetentionPolicy.RUNTIME)
     @interface Column {
@@ -127,6 +132,7 @@ public interface IDataAccessObject {
         Class<?> dataType() default String.class;
     }
 
+    @Deprecated
     @Retention(RetentionPolicy.RUNTIME)
     @interface ColMapper {
         String target();
@@ -134,6 +140,7 @@ public interface IDataAccessObject {
         String column();
     }
 
+    @Deprecated
     enum ColumnType {
         PrimaryKey, Simple, Virtual, ForeignKey;
     }
@@ -160,15 +167,18 @@ public interface IDataAccessObject {
         boolean isArray();
     }*/
 
+    @Deprecated
     @FunctionalInterface
     interface ObjectValueSupplier<T> {
         List<T> get(IDataAccessObject object, Map<String, Object> params);
     }
 
+    @Deprecated
     enum TableRel {
         Strong, Weak, Multi;
     }
 
+    @Deprecated
     interface ObjectScanner {
         Pattern COLUMN = Pattern.compile("(\\w+)\\.(\\w+)");
         Pattern TABLE = Pattern.compile("(\\w+\\.\\w+)\\s+(\\w+)");
@@ -188,6 +198,7 @@ public interface IDataAccessObject {
         }
     }
 
+    @Deprecated
     abstract class BaseObjectInfo<T extends BaseObjectInfo> {
         final protected Class<?> wrapper;
         final protected Class<? extends IDataAccessObject> target;
@@ -236,6 +247,7 @@ public interface IDataAccessObject {
         return 1;
     }
 
+    @Deprecated
     class ValuesIterator extends PageIterator<IDataAccessObject> {
         final Map<String, Object> params;
         final Class<? extends IDataAccessObject> aClass;

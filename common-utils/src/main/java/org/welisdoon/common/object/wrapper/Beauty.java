@@ -236,6 +236,7 @@ public class Beauty {
         return new LazyValues(part, parameter);
     }
 
+    @Deprecated
     public static class LazyValues implements Prepare.Result {
 
         final Prepare.MainPart part;
@@ -298,7 +299,7 @@ public class Beauty {
         return (SqlMapper.BaseTable) main;
     }
 
-
+    @Deprecated
     public abstract static class Ends<T> {
         final T tA;
         final T tB;
@@ -344,6 +345,7 @@ public class Beauty {
         public abstract int compareTo(T ta, T tb);
     }
 
+    @Deprecated
     public static class RelCol extends Ends<SqlMapper.BaseColumn> {
         public RelCol(SqlMapper.BaseColumn colA, SqlMapper.BaseColumn colB) {
             super(colA, colA);
@@ -355,6 +357,7 @@ public class Beauty {
         }
     }
 
+    @Deprecated
     public static class RelTab extends Ends<SqlMapper.BaseTable> {
 
         protected RelTab(SqlMapper.BaseTable tA, SqlMapper.BaseTable tB) {
