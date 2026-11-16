@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 @SupportedSourceVersion(SourceVersion.RELEASE_11)
 public class EntityWrapperProcessor extends AbstractProcessor {
 
-    boolean flag = false;
+    FileObject fileObject;
 
     public void log(Diagnostic.Kind kind, String template, Object... objects) {
         processingEnv.getMessager().printMessage(kind, MessageFormat.format("{0} {1}", this.getClass().getName(), MessageFormat.format(template, objects)));
@@ -44,7 +44,6 @@ public class EntityWrapperProcessor extends AbstractProcessor {
 
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
-        if (flag) return true; // 没搞懂为什么会执行2次，加了一个标识
         try {
             roundEnv.getElementsAnnotatedWith(Database.Main.class).forEach(element -> {
                 if (((TypeElement) element).getNestingKind() != NestingKind.TOP_LEVEL) return;
@@ -63,16 +62,23 @@ public class EntityWrapperProcessor extends AbstractProcessor {
 
         } catch (Throwable e) {
             processingEnv.getMessager().printMessage(Diagnostic.Kind.ERROR, Throwables.getStackTraceAsString(e));
-        } finally {
-            flag = true;
         }
         return true;
     }
 
     public void writeProperties() throws IOException {
-        FileObject fileObject = processingEnv.getFiler().createResource(StandardLocation.CLASS_OUTPUT, "config", "entity-mapper.properties");
+        if (MainBean.CACHE.isEmpty()) return;
+        boolean append = false;
+        if (fileObject == null)
+            fileObject = processingEnv.getFiler().createResource(StandardLocation.CLASS_OUTPUT, "config", "entity-mapper.properties");
+        else append = true;
+
         try (Writer writer = fileObject.openWriter()) {
-            writer.write(MainBean.CACHE.values().stream().map(mainBean -> mainBean.getTarget().toString() + "=" + mainBean.getPath()).collect(Collectors.joining("\n")));
+            String text = MainBean.CACHE.values().stream().map(mainBean -> mainBean.getTarget().toString() + "=" + mainBean.getPath()).collect(Collectors.joining("\n"));
+            if (append)
+                writer.append("\n").append(text);
+            else
+                writer.write(text);
         } finally {
             MainBean.CACHE.clear();
         }
