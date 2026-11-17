@@ -23,7 +23,7 @@ import java.math.BigDecimal;
                         }),
         })
 
-public interface IDemoDeviceEntity extends IEntity<BigDecimal> {
+public interface IDemoDeviceEntity extends IEntity {
 
 
 }

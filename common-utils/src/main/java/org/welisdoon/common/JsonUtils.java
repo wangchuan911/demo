@@ -64,7 +64,8 @@ public interface JsonUtils {
             val = getValue((Collection<Object>) val, suffix);
         } else if (val instanceof String) {
             val = getValue((String) val, suffix);
-        }
+        } else if (!val.getClass().isPrimitive())
+            val = getKeyValue((JSON) JSON.toJSON(val), suffix);
         return val;
     }
 

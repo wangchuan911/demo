@@ -33,7 +33,7 @@ public interface IDemoRfsEntity extends IDemoServiceEntity {
 
     @Database.Relation(alias = "entity", target = IDemoLinkEntity.class, rel = @Database.AttrToAttr(self = "entityId", target = "id"))
     @Database.Relation(alias = "entity", target = IDemoDeviceEntity.class, rel = @Database.AttrToAttr(self = "entityId", target = "id"))
-    interface Rfs2Entity extends IEntity<BigDecimal> {
+    interface Rfs2Entity extends IEntity {
 
     }
 }

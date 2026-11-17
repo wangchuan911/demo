@@ -12,11 +12,11 @@ import java.util.function.Function;
  * @Date 11:34
  */
 public enum PageFormat {
-    mysql(s -> MessageFormat.format("{0} limit '{'_page.pageSize,jdbcType=NUMERIC'}' offset #'{'_page.start,jdbcType=NUMERIC'}'", s)),
+    mysql(s -> MessageFormat.format("{0} limit '{'_page.pageSize,jdbcType=NUMERIC'}' offset #'{'_page.start,jdbcType=NUMERIC'}'-1", s)),
 
     oracle((s) -> MessageFormat.format("select * from (select rownum as rn_1,* from ( \n{0} \n) where rownum<='{'_page.end,jdbcType=NUMERIC'}' ) and rn_1 > '{'_page.start,jdbcType=NUMERIC'}'", s)),
 
-    postgresql((s) -> MessageFormat.format("{0} limit #'{'_page.pageSize,jdbcType=NUMERIC'}' offset #'{'_page.start,jdbcType=NUMERIC'}'", s));
+    postgresql((s) -> MessageFormat.format("{0} limit #'{'_page.pageSize,jdbcType=NUMERIC'}' offset #'{'_page.start,jdbcType=NUMERIC'}'-1", s));
 
     PageFormat(Function<String, String> body) {
         this.bodyChanger = body;

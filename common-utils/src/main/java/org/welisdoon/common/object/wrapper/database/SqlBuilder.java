@@ -126,7 +126,7 @@ public interface SqlBuilder {
     }
 
     class Select extends Join {
-        BaseCondition.Page page;
+        public BaseCondition.Page page;
         public WithAs withAs = new WithAs();
         public List<Join> joins = new LinkedList<>();
         public boolean distinct = false;
@@ -298,7 +298,7 @@ public interface SqlBuilder {
             return table;
         }
 
-        protected String toSchema() {
+        public String toSchema() {
             if (table.contains("."))
                 return table.substring(0, table.indexOf("."));
             return "default";

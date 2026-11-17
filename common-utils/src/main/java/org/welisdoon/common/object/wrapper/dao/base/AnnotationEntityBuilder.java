@@ -1,15 +1,22 @@
 package org.welisdoon.common.object.wrapper.dao.base;
 
+import com.alibaba.fastjson.JSONObject;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
+import org.welisdoon.common.JsonUtils;
+import org.welisdoon.common.MyBatisUtils;
 import org.welisdoon.common.object.PageList;
 import org.welisdoon.common.object.wrapper.dao.annotation.Database;
 import org.welisdoon.common.object.wrapper.dao.demo.IDemoLinkEntity;
 import org.welisdoon.common.object.wrapper.dao.demo.IDemoRfsEntity;
 import org.welisdoon.common.object.wrapper.database.DataSourceUtils;
+import org.welisdoon.common.object.wrapper.database.PageFormat;
 import org.welisdoon.common.object.wrapper.database.SqlBuilder;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -27,7 +34,7 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
     static final Map<Class<? extends IEntity>, List<AnnotationEntityBuilder>> cache = new HashMap<>();
 
     final Class<? extends IEntity> type;
-    final Class<? extends IEntity> wrapType = null;
+    Class<? extends IEntity> wrapType;
     final String name;
     final AnnotationEntityBuilder parent;
     final List<AnnotationEntityBuilder> children = new LinkedList<>();
@@ -36,6 +43,16 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
     final Map<String, List<Database.Relation>> relations;
     final SqlBuilder.SelectGroup selectGroup;
     final String id;
+    final static Properties properties;
+
+    static {
+        properties = new Properties();
+        try (InputStream resourceAsStream = AnnotationEntityBuilder.class.getResourceAsStream("/config/entity-mapper.properties")) {
+            properties.load(resourceAsStream);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
 
     protected AnnotationEntityBuilder(Class<? extends IEntity> aClass) {
         AnnotationEntityBuilder parent = null;
@@ -84,8 +101,8 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         return tableMatcher;
     }
 
-    public class DelayLoadEntity implements IEntity<Object> {
-        IEntity<?> wrapper;
+    public class DelayLoadEntity implements IEntity {
+        IEntity wrapper;
         boolean loaded = false;
         AnnotationEntityBuilder builder;
         Map<String, Object> params;
@@ -110,7 +127,7 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         }
     }
 
-    public <T> IEntity<T> toEntity(DelayLoadEntity entity) {
+    public IEntity toEntity(DelayLoadEntity entity) {
         Set<String> keys = new HashSet<>();
         String key;
         for (SqlBuilder.SelectGroup.Member member : this.selectGroup) {
@@ -123,6 +140,7 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
                 }
             } else if (member.query instanceof AnnotationEntityBuilder.LazyQuery) {
                 key = ((AnnotationEntityBuilder.LazyQuery) member.query).name;
+                if (key.endsWith(".")) key = key.substring(0, key.length() - 1);
                 if (entity.data().containsKey(key)) continue;
                 entity.data().put(key, member.query);
                 keys.add(key);
@@ -144,6 +162,8 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
                 }
             }
             try {
+                if (wrapType == null)
+                    wrapType = (Class) Class.forName(properties.getProperty(this.type.getName().replace("$", ".")));
                 return wrapType.getConstructor(Map.class).newInstance(entity.data());
             } catch (Throwable e) {
                 throw new IllegalStateException(e.getMessage(), e);
@@ -373,7 +393,7 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
                 String key = relation.alias() + "." + attrToAttr.target();
                 if (condition.containsKey(key)) {
                     String key2 = attrToAttr.self();
-                    System.out.println(String.format("%s==>%s", key, key2));
+//                    System.out.println(String.format("%s==>%s", key, key2));
                     condition.put(key2, condition.remove(key));
                 }
             }
@@ -615,27 +635,34 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
                 if (attr.relAttr().isEmpty()) continue;
                 SqlBuilder.Property property = Optional.ofNullable(select.findProperty(attr.alias())).orElseThrow(() -> new IllegalStateException("没有找到对应的属性:" + attr.alias()));
                 this.select.conditions.add(new SqlBuilder.EqualCondition(property.column, new SqlBuilder.Input(attr.relAttr(), property.type)));
-                relCols.add(property.name);
+                relCols.add(attr.relAttr());
             }
         }
 
 
         @Override
         public void load(String s, Map<String, Object> map) {
+
             relCols.forEach(s1 -> {
                 if (map.get(s1) instanceof SqlBuilder.SelectGroup.Query)
                     ((SqlBuilder.SelectGroup.Query) map.get(s1)).load(s, map);
             });
-            System.out.println(select);
-            if (select.columns.stream().anyMatch(property -> property.name.equals(s)))
-                for (SqlBuilder.Property column : select.columns) {
-                    map.put(column.name, column.name);
-                }
-            for (SqlBuilder.Join join : this.select.joins) {
-                if (join.columns.stream().anyMatch(property -> property.name.equals(s)))
-                    for (SqlBuilder.Property column : join.columns) {
-                        map.put(column.name, column.name);
+            try {
+                Optional<Map<String, Object>> first = DataSourceUtils.query(select, map).stream().findFirst();
+                if (first.isPresent()) {
+                    Map<String, Object> map2 = first.get();
+                    map2.forEach((s1, o) -> {
+                        map.compute(s1, (s2, o1) -> o1 instanceof SqlBuilder.SelectGroup.Query ? o : o1);
+                    });
+                } else {
+                    Iterator<Map.Entry<String, Object>> iterator = map.entrySet().iterator();
+                    while (iterator.hasNext()) {
+                        Map.Entry<String, Object> next = iterator.next();
+                        if (next.getValue() == this) next.setValue(null);
                     }
+                }
+            } catch (Throwable e) {
+                throw new DataSourceUtils.SqlExecuteException(e);
             }
         }
 
@@ -692,46 +719,88 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         }
     }
 
-    protected <T extends IEntity> List<T> query(Map<String, Object> map1) {
-        QueryParameter queryParameter = new QueryParameter(map1);
-        buildQuerySelect(queryParameter);
-        SqlBuilder.Select select = queryParameter.main;
-        System.out.println(select);
+    protected void initSelectGroup() {
         if (selectGroup.size() == 0) {
             synchronized (this) {
                 if (selectGroup.size() == 0) {
                     buildQuerySelect(selectGroup);
-                    System.out.println(selectGroup);
+//                    System.out.println(selectGroup);
                 }
             }
         }
+    }
+
+    protected <T extends IEntity> List<T> queryWithCustomerSql(String sql, String key, Object... objects) {
+        initSelectGroup();
+        String s = selectGroup.stream().filter(member -> member.query instanceof SimpleQuery).findFirst().map(member -> ((SimpleQuery) member.query).select.toSchema()).orElse("default");
+        JSONObject pageJson = new JSONObject();
         return new LazyEntityPageList<T>(new PageList<DelayLoadEntity>(page -> {
             try {
-                select.propertyFilter = SqlBuilder.Select.defaultPropertyFilter;
+                pageJson.put("_page", page);
+                PageFormat format = PageFormat.getFormat(null);
+                String sqlNew = format.pageBody(sql.replace("{{FIELD}}", key + " as \"" + this.id + "\""));
+                Object[] params = Arrays.copyOf(objects, objects.length + 2);
+                for (MyBatisUtils.InputKey inputKey : MyBatisUtils.readSql(sqlNew)) {
+                    sqlNew.replace(inputKey.name, "?");
+                    params[params.length - 2] = JsonUtils.getKeyValueToBean(pageJson, inputKey.name, Long.class);
+                }
+                List<DelayLoadEntity> query = DataSourceUtils.query(s, sqlNew, params).stream().map(map -> new DelayLoadEntity(this, map)).collect(Collectors.toList());
+                return query;
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new DataSourceUtils.SqlExecuteException(e);
+            }
+        }, () -> {
+            try {
+                List<Map<String, Object>> query = DataSourceUtils.query(s, sql.replace("{{FIELD}}", SqlBuilder.Select.count.toString()), objects);
+                if (!query.isEmpty())
+                    return MapUtils.getIntValue(query.get(0), SqlBuilder.Select.count.name, 0);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new DataSourceUtils.SqlExecuteException(e);
+            }
+
+            return 0;
+        }));
+    }
+
+    protected <T extends IEntity> List<T> query(final Map<String, Object> map2) {
+        Map<String, Object> map1 = map2.getClass().getName().contains("Immutable") ? new HashMap<>(map2) : map2;
+        QueryParameter queryParameter = new QueryParameter(map1);
+        buildQuerySelect(queryParameter);
+        SqlBuilder.Select select = queryParameter.main;
+        System.out.print("sql:" + select + ";");
+        initSelectGroup();
+        final Predicate<SqlBuilder.Property>
+                COUNT_FILTER = property -> property == SqlBuilder.Select.count,
+                ID_FILTER = property -> Objects.equals(property.name, this.id);
+        return new LazyEntityPageList<T>(new PageList<DelayLoadEntity>(page -> {
+            try {
                 map1.put("_page", page);
+                select.page = page;
+                select.propertyFilter = ID_FILTER;
                 List<DelayLoadEntity> query = DataSourceUtils.query(select, map1).stream().map(map -> new DelayLoadEntity(this, map)).collect(Collectors.toList());
                 return query;
             } catch (RuntimeException e) {
                 throw e;
             } catch (Throwable e) {
-                throw new IllegalStateException(e.getMessage(), e);
+                throw new DataSourceUtils.SqlExecuteException(e);
             }
         }, () -> {
+            select.propertyFilter = COUNT_FILTER;
+            select.page = null;
             try {
-                select.propertyFilter = property -> property == SqlBuilder.Select.count;
-                try {
-                    List<Map<String, Object>> query = DataSourceUtils.query(select, map1);
-                    if (query.isEmpty())
-                        return 0;
-                    else MapUtils.getIntValue(query.get(0), SqlBuilder.Select.count.name, 0);
-                } catch (RuntimeException e) {
-                    throw e;
-                } catch (Throwable e) {
-                    throw new IllegalStateException(e.getMessage(), e);
-                }
-            } finally {
-                select.propertyFilter = SqlBuilder.Select.defaultPropertyFilter;
+                List<Map<String, Object>> query = DataSourceUtils.query(select, map1);
+                if (!query.isEmpty())
+                    return MapUtils.getIntValue(query.get(0), SqlBuilder.Select.count.name, 0);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new DataSourceUtils.SqlExecuteException(e);
             }
+
             return 0;
         }));
     }
@@ -741,8 +810,15 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         buildQuerySelect(queryParameter);
         SqlBuilder.Select select = queryParameter.main;
         select.propertyFilter = property -> property == SqlBuilder.Select.count;
-        System.out.println(select);
-        return 0;
+//        System.out.println(select);
+        try {
+            List<Map<String, Object>> query = DataSourceUtils.query(select, map1);
+            if (query.isEmpty()) return 0;
+            return MapUtils.getIntValue(query.get(0), SqlBuilder.Select.count.name, 0);
+        } catch (Throwable e) {
+            e.printStackTrace();
+            return 0;
+        }
     }
 
     public static void main(String[] args) {

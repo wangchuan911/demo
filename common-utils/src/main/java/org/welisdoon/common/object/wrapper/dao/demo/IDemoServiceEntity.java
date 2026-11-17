@@ -22,7 +22,7 @@ import java.math.BigDecimal;
                                 @Database.Attr(name = "code", alias = "code", desc = "字段2")
                         })
         })
-public interface IDemoServiceEntity extends IEntity<BigDecimal> {
+public interface IDemoServiceEntity extends IEntity {
 
 
 }

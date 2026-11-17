@@ -5,10 +5,7 @@ import org.welisdoon.common.MyBatisUtils;
 import org.welisdoon.common.ObjectUtils;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.*;
 
 /**
@@ -25,12 +22,19 @@ public interface DataSourceUtils {
         return queryHandler.query(select, map);
     }
 
+    static List<Map<String, Object>> query(String schema, String sql, Object... params) throws SQLException, NoSuchFieldException {
+        QueryHandler queryHandler = DefaultQueryHandler.INSTANCE;
+        return queryHandler.query(schema, sql, params);
+    }
+
     static String toSchema(String alias) {
         return ALIAS_TO_SCHEMA.getOrDefault(alias, alias);
     }
 
     interface QueryHandler {
         List<Map<String, Object>> query(SqlBuilder.Select select, Map<String, Object> map);
+
+        List<Map<String, Object>> query(String schema, String sql, Object... params);
 
         void close();
     }
@@ -127,6 +131,13 @@ public interface DataSourceUtils {
                 while (resultSet.next()) {
                     row = new HashMap<>();
                     list.add(row);
+                    if (select.propertyFilter.test(SqlBuilder.Select.count)) {
+                        row.put(SqlBuilder.Select.count.name, resultSet.getObject(SqlBuilder.Select.count.name));
+                        break;
+                    } else if (select.propertyFilter.test(SqlBuilder.Select.hasData)) {
+                        row.put(SqlBuilder.Select.count.name, resultSet.getObject(SqlBuilder.Select.count.name));
+                        break;
+                    }
                     for (SqlBuilder.Property column : select.columns) {
                         if (!select.propertyFilter.test(column)) continue;
                         row.put(column.name, resultSet.getObject(column.name));
@@ -145,10 +156,38 @@ public interface DataSourceUtils {
                 throw new SqlExecuteException(e);
             }
         }
+
+        @Override
+        public List<Map<String, Object>> query(String schema, String sql, Object... params) {
+            try {
+                System.out.println(sql);
+                Connection connection = getConnect(schema);
+                PreparedStatement preparedStatement = connection.prepareStatement(sql);
+                preparedStatement.setQueryTimeout(60);
+                for (int i = 0; i < params.length; i++) {
+                    MyBatisUtils.setVal(preparedStatement, i + 1, MyBatisUtils.guessSqlType(params[i]), params[i]);
+                }
+                ResultSet resultSet = preparedStatement.executeQuery();
+                ResultSetMetaData metaData = resultSet.getMetaData();
+                List<Map<String, Object>> list = new LinkedList<>();
+                while (resultSet.next()) {
+                    Map<String, Object> map = new HashMap<>(metaData.getColumnCount() + 1, 1.0f);
+                    for (int i = 0; i < metaData.getColumnCount(); i++) {
+                        map.put(metaData.getColumnName(i), resultSet.getObject(i));
+                    }
+                    list.add(map);
+                }
+                return list;
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new SqlExecuteException(e);
+            }
+        }
     }
 
     class SqlExecuteException extends RuntimeException {
-        SqlExecuteException(Throwable e) {
+        public SqlExecuteException(Throwable e) {
             super(e.getMessage(), e);
         }
     }

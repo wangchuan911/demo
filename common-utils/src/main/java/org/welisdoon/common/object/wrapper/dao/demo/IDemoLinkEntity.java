@@ -59,7 +59,7 @@ public interface IDemoLinkEntity extends IEntity {
             }
     )
     @Database.Relation(alias = "link", target = IDemoLinkEntity.class, rel = @Database.AttrToAttr(self = "linkId", target = "id"))
-    interface Link2Parent extends IEntity<BigDecimal> {
+    interface Link2Parent extends IEntity {
 
     }
 
@@ -78,7 +78,7 @@ public interface IDemoLinkEntity extends IEntity {
             }
     )
     @Database.Relation(alias = "link", target = IDemoLinkEntity.class, rel = @Database.AttrToAttr(self = "linkId", target = "id"))
-    interface Link2Child extends IEntity<BigDecimal> {
+    interface Link2Child extends IEntity {
 
     }
 }

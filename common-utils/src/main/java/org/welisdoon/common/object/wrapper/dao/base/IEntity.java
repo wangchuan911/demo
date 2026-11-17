@@ -12,11 +12,11 @@ import java.util.stream.Collectors;
  * @Author Septem
  * @Date 15:48
  */
-public interface IEntity<T> {
+public interface IEntity {
     Map<String, Object> data();
 
-    default T id() {
-        return (T) data().get("id");
+    default String id() {
+        return data().get("id").toString();
     }
 
     default <T> T value(String key) {
@@ -37,7 +37,7 @@ public interface IEntity<T> {
         }
         if (o == null) return null;
         if (!key.contains(".")) return (T) o;
-        if (o instanceof IEntity) return ((IEntity<?>) o).value(suffix);
+        if (o instanceof IEntity) return ((IEntity) o).value(suffix);
         if (o instanceof List)
             return (T) ((List<?>) o).stream().map(o1 -> ((IEntity) o1).value(suffix)).collect(Collectors.toList());
 
