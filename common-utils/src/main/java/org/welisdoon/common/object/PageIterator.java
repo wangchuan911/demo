@@ -1,10 +1,8 @@
 package org.welisdoon.common.object;
 
 import org.welisdoon.common.data.BaseCondition;
-import org.welisdoon.common.object.wrapper.IDataAccessObject;
 
 import java.util.*;
-import java.util.function.Function;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -15,39 +13,37 @@ import java.util.stream.StreamSupport;
  * @Date 19:38
  */
 public class PageIterator<T> implements ListIterator<T> {
-    Map.Entry<List<T>, ListIterator<T>> iterator;
-    final Function<BaseCondition.Page, List<T>> queryFunction;
+    final PageList<T> pageList;
     final BaseCondition.Page page;
+    Map.Entry<List<T>, ListIterator<T>> iterator;
 
-    public PageIterator(BaseCondition.Page page, Function<BaseCondition.Page, List<T>> queryFunction) {
+    public PageIterator(BaseCondition.Page page, PageList<T> pageList) {
+        this.pageList = pageList;
         this.page = page;
-        this.queryFunction = queryFunction;
     }
 
-    public PageIterator(Function<BaseCondition.Page, List<T>> queryFunction) {
-        this(new BaseCondition.Page(1, 100), queryFunction);
+    public PageIterator(PageList<T> pageList) {
+        this(new BaseCondition.Page(1, pageList.page.getPageSize()), pageList);
     }
 
-    public PageIterator(int index, Function<BaseCondition.Page, List<T>> queryFunction) {
-        this(queryFunction);
+    public PageIterator(int index, PageList<T> pageList) {
+        this(pageList);
         int offset = computeAndGetOffset(index);
         setIterator(offset);
     }
 
-    protected void setIterator(List<T> list, int index) {
-        if (index == page.getStart()) {
-            iterator = Map.entry(list, list.listIterator());
-        } else {
-            iterator = Map.entry(list, list.listIterator((int) (index - page.getStart())));
-        }
-    }
 
     protected void setIterator() {
         setIterator((int) page.getStart());
     }
 
     protected void setIterator(int index) {
-        setIterator(queryFunction.apply(page), index);
+        List<T> list = pageList.getPageList(this.page);
+        if (index == page.getStart()) {
+            iterator = Map.entry(list, list.listIterator());
+        } else {
+            iterator = Map.entry(list, list.listIterator((int) (index - page.getStart())));
+        }
     }
 
     protected int computeAndGetOffset(int index) {

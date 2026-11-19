@@ -253,7 +253,7 @@ public interface IDataAccessObject {
         final Class<? extends IDataAccessObject> aClass;
 
         public ValuesIterator(Class<? extends IDataAccessObject> aClass, Map<String, Object> params) {
-            super(pager -> page(aClass, params, pager));
+            super(null);
             this.aClass = aClass;
             this.params = params;
         }

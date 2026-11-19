@@ -487,17 +487,18 @@ public interface SqlBuilder {
         Column aColumn;
         String name;
         Input input;
-        Object value;
+        boolean multi;
 
         public InputCondition(Column aColumn, String name, Class<?> type, Object value) {
             this.aColumn = aColumn;
             this.name = name;
             this.input = new Input(name, type);
+            this.multi = value != null && (value instanceof Collection || value.getClass().isArray());
         }
 
         @Override
         public String toString() {
-            if (value != null && (value instanceof Collection || value.getClass().isArray())) {
+            if (multi) {
                 return aColumn + "in (" + input + ")";
             }
             return aColumn + "=" + input;
@@ -519,7 +520,7 @@ public interface SqlBuilder {
         public interface Query {
 //            boolean containProperty(String s);
 
-            void load(String s, Map<String, Object> map);
+            void load(Map<String, Object> map);
         }
 
 

@@ -1,22 +1,14 @@
 package com.hubidaauto.servmarket.module.order.model;
 
-import com.alibaba.fastjson.JSONObject;
-import com.hubidaauto.servmarket.module.order.annotation.OrderClass;
 import com.hubidaauto.servmarket.module.order.entity.DetailVO;
 import com.hubidaauto.servmarket.module.order.entity.OrderCondition;
 import com.hubidaauto.servmarket.module.order.entity.OrderVO;
-import com.hubidaauto.servmarket.module.order.entity.ServiceClassOrderVO;
-import com.hubidaauto.servmarket.module.order.service.BaseOrderService;
-import com.hubidaauto.servmarket.module.staff.entity.StaffVO;
 import com.hubidaauto.servmarket.module.user.entity.AppUserVO;
-import com.hubidaauto.servmarket.module.workorder.entity.WorkOrderCondition;
 import com.hubidaauto.servmarket.module.workorder.entity.WorkOrderVO;
 import io.vertx.core.Future;
 import org.welisdoon.web.vertx.annotation.VertxServiceProxy;
 
-import java.lang.reflect.Type;
 import java.util.List;
-import java.util.Map;
 
 /**
  * @Classname IServMallOrderService
@@ -24,7 +16,7 @@ import java.util.Map;
  * @Author wang.zhidong
  * @Date 2021/8/16 17:04
  */
-@VertxServiceProxy(targetClass = BaseOrderService.class, address = "{wechat-app-hubida.appID}")
+@VertxServiceProxy(targetClassName = "com.hubidaauto.servmarket.module.order.service.BaseOrderService", address = "{wechat-app-hubida.appID}")
 public interface IBaseOrderService {
     Future<OrderVO> order(String jsonText);
 

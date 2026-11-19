@@ -167,8 +167,8 @@ public class ClassData {
         });
     }
 
-    public ClassData(Class<?> targetClass) {
-        this.className = targetClass.getTypeName();
+    public ClassData(String className) {
+        this.className = className;
     }
 
     public ClassData(JsonObject jsonObject) {

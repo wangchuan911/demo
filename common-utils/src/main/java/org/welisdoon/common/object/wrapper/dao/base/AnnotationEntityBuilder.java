@@ -15,6 +15,7 @@ import org.welisdoon.common.object.wrapper.database.SqlBuilder;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.text.MessageFormat;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -33,7 +34,7 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
     static final Pattern TABLE = Pattern.compile("(\\w+\\.\\w+)\\s+(\\w+)");
     static final Map<Class<? extends IEntity>, List<AnnotationEntityBuilder>> cache = new HashMap<>();
 
-    final Class<? extends IEntity> type;
+    public final Class<? extends IEntity> type;
     Class<? extends IEntity> wrapType;
     final String name;
     final AnnotationEntityBuilder parent;
@@ -104,8 +105,8 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
     public class DelayLoadEntity implements IEntity {
         IEntity wrapper;
         boolean loaded = false;
-        AnnotationEntityBuilder builder;
-        Map<String, Object> params;
+        public final AnnotationEntityBuilder builder;
+        final Map<String, Object> params;
 
         DelayLoadEntity(AnnotationEntityBuilder buildInfo, Map<String, Object> map) {
             this.builder = buildInfo;
@@ -118,12 +119,37 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
             return params;
         }
 
+        @Override
+        public String id() {
+            return data().get(builder.id).toString();
+        }
+
         public <T> T build() {
             if (!loaded) {
                 loaded = true;
                 wrapper = this.builder.toEntity(this);
             }
             return (T) wrapper;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (o instanceof IEntity && Objects.equals(this.id(), ((IEntity) o).id())) {
+                if (o instanceof DelayLoadEntity)
+                    return this.builder.type.isAssignableFrom(((DelayLoadEntity) o).builder.type) || ((DelayLoadEntity) o).builder.type.isAssignableFrom(this.builder.type);
+                return this.builder.type.isAssignableFrom(o.getClass());
+            }
+            return false;
+        }
+
+        @Override
+        public int hashCode() {
+            AnnotationEntityBuilder builder1 = this.builder;
+            while (builder1.parent != null) {
+                builder1 = builder1.parent;
+            }
+            return Objects.hash(builder1.type, id());
         }
     }
 
@@ -140,7 +166,6 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
                 }
             } else if (member.query instanceof AnnotationEntityBuilder.LazyQuery) {
                 key = ((AnnotationEntityBuilder.LazyQuery) member.query).name;
-                if (key.endsWith(".")) key = key.substring(0, key.length() - 1);
                 if (entity.data().containsKey(key)) continue;
                 entity.data().put(key, member.query);
                 keys.add(key);
@@ -641,11 +666,11 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
 
 
         @Override
-        public void load(String s, Map<String, Object> map) {
+        public void load(Map<String, Object> map) {
 
             relCols.forEach(s1 -> {
                 if (map.get(s1) instanceof SqlBuilder.SelectGroup.Query)
-                    ((SqlBuilder.SelectGroup.Query) map.get(s1)).load(s, map);
+                    ((SqlBuilder.SelectGroup.Query) map.get(s1)).load(map);
             });
             try {
                 Optional<Map<String, Object>> first = DataSourceUtils.query(select, map).stream().findFirst();
@@ -673,13 +698,13 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
     }
 
     public static class LazyQuery implements SqlBuilder.SelectGroup.Query {
-        public String name;
-        public AnnotationEntityBuilder builder;
-        public Map<String, String> relCols = new HashMap<>();
+        final public String name;
+        final public AnnotationEntityBuilder builder;
+        final public Map<String, String> relCols = new HashMap<>();
 
         protected LazyQuery(AnnotationEntityBuilder buildInfo, Database.Relation relation) {
             this.builder = buildInfo;
-            this.name = relation.alias() + ".";
+            this.name = relation.alias();
             for (Database.AttrToAttr attrToAttr : relation.rel()) {
                 relCols.put(attrToAttr.self(), attrToAttr.target());
             }
@@ -694,9 +719,9 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         }
 
         @Override
-        public void load(String s, Map<String, Object> map) {
+        public void load(Map<String, Object> map) {
             Map<String, Object> map1 = toMap(map);
-            map.put(name.substring(0, name.indexOf(".")), builder.query(map1).stream().findFirst().orElse(null));
+            map.put(name, builder.query(map1).stream().findFirst().orElse(null));
         }
 
         @Override
@@ -712,10 +737,9 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         }
 
         @Override
-        public void load(String s, Map<String, Object> map) {
+        public void load(Map<String, Object> map) {
             Map<String, Object> map1 = toMap(map);
-            String key = name.substring(0, name.indexOf("."));
-            map.put(key, builder.query(map1));
+            map.put(name, builder.query(map1));
         }
     }
 
@@ -730,15 +754,19 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         }
     }
 
-    protected <T extends IEntity> List<T> queryWithCustomerSql(String sql, String key, Object... objects) {
+    protected <T extends IEntity> List<T> queryWithSql(String sql, Object... objects) {
+        final String key = "\"" + this.id + "\"";
+        if (!sql.contains(key))
+            throw new IllegalStateException("入参不正确sql要返回 对象的id属性 xxxx AS " + key + "!");
         initSelectGroup();
         String s = selectGroup.stream().filter(member -> member.query instanceof SimpleQuery).findFirst().map(member -> ((SimpleQuery) member.query).select.toSchema()).orElse("default");
         JSONObject pageJson = new JSONObject();
-        return new LazyEntityPageList<T>(new PageList<DelayLoadEntity>(page -> {
+        PageList.Prepare<DelayLoadEntity> prepare = new PageList.Prepare();
+        prepare.queryFunction = page -> {
             try {
                 pageJson.put("_page", page);
                 PageFormat format = PageFormat.getFormat(null);
-                String sqlNew = format.pageBody(sql.replace("{{FIELD}}", key + " as \"" + this.id + "\""));
+                String sqlNew = format.pageBody(sql);
                 Object[] params = Arrays.copyOf(objects, objects.length + 2);
                 for (MyBatisUtils.InputKey inputKey : MyBatisUtils.readSql(sqlNew)) {
                     sqlNew.replace(inputKey.name, "?");
@@ -751,9 +779,10 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
             } catch (Throwable e) {
                 throw new DataSourceUtils.SqlExecuteException(e);
             }
-        }, () -> {
+        };
+        prepare.countSupplier = () -> {
             try {
-                List<Map<String, Object>> query = DataSourceUtils.query(s, sql.replace("{{FIELD}}", SqlBuilder.Select.count.toString()), objects);
+                List<Map<String, Object>> query = DataSourceUtils.query(s, MessageFormat.format("SELECT {0}\n  FROM (\n{1}\n) a", SqlBuilder.Select.count, sql), objects);
                 if (!query.isEmpty())
                     return MapUtils.getIntValue(query.get(0), SqlBuilder.Select.count.name, 0);
             } catch (RuntimeException e) {
@@ -763,11 +792,33 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
             }
 
             return 0;
-        }));
+        };
+        prepare.containPredicate = collection -> {
+            try {
+                Object[] params = Arrays.copyOf(objects, objects.length + collection.size());
+                StringJoiner joiner = new StringJoiner(",");
+                Iterator<?> iterator = collection.iterator();
+                int i = objects.length;
+                while (iterator.hasNext() && i <= collection.size()) {
+                    joiner.add("?");
+                    params[i++] = iterator.next();
+                }
+                List<Map<String, Object>> query = DataSourceUtils.query(s, MessageFormat.format("SELECT {0}\n  FROM (\n{1}\n) a \n WHERE {2} IN ({3})", SqlBuilder.Select.count, sql, this.id, joiner.toString()), params);
+                if (!query.isEmpty())
+                    return MapUtils.getIntValue(query.get(0), SqlBuilder.Select.count.name, 0) == collection.size();
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new DataSourceUtils.SqlExecuteException(e);
+            }
+            return false;
+        };
+
+        return new LazyEntityPageList<T>(new PageList<DelayLoadEntity>(prepare));
     }
 
     protected <T extends IEntity> List<T> query(final Map<String, Object> map2) {
-        Map<String, Object> map1 = map2.getClass().getName().contains("Immutable") ? new HashMap<>(map2) : map2;
+        Map<String, Object> map1 = new HashMap<>(map2);
         QueryParameter queryParameter = new QueryParameter(map1);
         buildQuerySelect(queryParameter);
         SqlBuilder.Select select = queryParameter.main;
@@ -776,7 +827,8 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         final Predicate<SqlBuilder.Property>
                 COUNT_FILTER = property -> property == SqlBuilder.Select.count,
                 ID_FILTER = property -> Objects.equals(property.name, this.id);
-        return new LazyEntityPageList<T>(new PageList<DelayLoadEntity>(page -> {
+        PageList.Prepare<DelayLoadEntity> prepare = new PageList.Prepare();
+        prepare.queryFunction = page -> {
             try {
                 map1.put("_page", page);
                 select.page = page;
@@ -788,7 +840,8 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
             } catch (Throwable e) {
                 throw new DataSourceUtils.SqlExecuteException(e);
             }
-        }, () -> {
+        };
+        prepare.countSupplier = () -> {
             select.propertyFilter = COUNT_FILTER;
             select.page = null;
             try {
@@ -802,7 +855,25 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
             }
 
             return 0;
-        }));
+        };
+
+        final SqlBuilder.Property property = select.columns.stream().filter(ID_FILTER).findFirst().orElseThrow(() -> new IllegalStateException("不存在id键"));
+        final String key = "contain_" + property.name;
+        final SqlBuilder.InputCondition inputCondition = new SqlBuilder.InputCondition(property.column, key, property.type, List.of());
+        prepare.containPredicate = collection -> {
+            synchronized (select) {
+                select.conditions.add(inputCondition);
+                map1.put(key, collection);
+                try {
+                    return prepare.countSupplier.get() == collection.size();
+                } finally {
+                    map1.remove(key);
+                    select.conditions.remove(inputCondition);
+                }
+            }
+
+        };
+        return new LazyEntityPageList<T>(new PageList<DelayLoadEntity>(prepare));
     }
 
     protected int count(Map<String, Object> map1) {
@@ -810,6 +881,7 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         buildQuerySelect(queryParameter);
         SqlBuilder.Select select = queryParameter.main;
         select.propertyFilter = property -> property == SqlBuilder.Select.count;
+        select.page = null;
 //        System.out.println(select);
         try {
             List<Map<String, Object>> query = DataSourceUtils.query(select, map1);

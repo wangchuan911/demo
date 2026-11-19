@@ -129,6 +129,25 @@ public class EntityWrapperProcessor extends AbstractProcessor {
             append(raw, level + 1, "final public java.util.Map<String, Object> data() '{'");
             append(raw, level + 2, "return params;");
             append(raw, level + 1, "'}'\n");
+            String delayType = "org.welisdoon.common.object.wrapper.dao.base.AnnotationEntityBuilder.DelayLoadEntity";
+            String baseType = "org.welisdoon.common.object.wrapper.dao.base.IEntity";
+            append(raw, level + 1, "public final boolean equals(Object o) '{'");
+            append(raw, level + 1, "    if (this == o) return true;");
+            append(raw, level + 1, "    if (o instanceof {0})", delayType);
+            append(raw, level + 1, "        return (({0}) o).equals(this);", delayType);
+            append(raw, level + 1, "    if (o instanceof {0})", target.getQualifiedName().toString());
+            append(raw, level + 1, "        return java.util.Objects.equals(this.id(), (({0}) o).id());", baseType);
+            append(raw, level + 1, "    return false;");
+            append(raw, level + 1, "'}'\n");
+            append(raw, level + 1, "public final int hashCode() '{'");
+            append(raw, level + 1, "    return java.util.Objects.hash({0}.class, id());", target.getQualifiedName().toString());
+            append(raw, level + 1, "'}'\n");
+
+            getAnnotations(target, Database.Main.class).stream().findFirst().ifPresent(annotationMirror -> {
+                append(raw, level + 1, "public final String id() '{'");
+                append(raw, level + 1, "    return data().get(\"{0}\").toString();", (String) getAnnotationValue(annotationMirror, "id"));
+                append(raw, level + 1, "'}'\n");
+            });
         }
 
         public MainBean build(ProcessingEnvironment processingEnv, int level) {

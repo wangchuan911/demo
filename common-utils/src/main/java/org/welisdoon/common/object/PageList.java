@@ -1,10 +1,11 @@
 package org.welisdoon.common.object;
 
+import org.welisdoon.common.ObjectUtils;
 import org.welisdoon.common.data.BaseCondition;
 
-import javax.naming.OperationNotSupportedException;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -16,21 +17,25 @@ import java.util.stream.StreamSupport;
  * @Date 19:38
  */
 public class PageList<T> implements List<T> {
-    final Function<BaseCondition.Page, List<T>> queryFunction;
-    final Supplier<Integer> countSupplier;
+    final Map<Integer, List<T>> loaded = new HashMap<>();
+    final Prepare<T> prepare;
     final BaseCondition.Page page;
     int size;
-    List<T> list;
 
-    public PageList(BaseCondition.Page page, Function<BaseCondition.Page, List<T>> queryFunction, Supplier<Integer> countSupplier) {
-        this.page = page;
-        this.queryFunction = queryFunction;
-        this.countSupplier = countSupplier;
-        this.size = countSupplier.get();
+    public static class Prepare<T> {
+        public Function<BaseCondition.Page, List<T>> queryFunction;
+        public Supplier<Integer> countSupplier;
+        public Predicate<Collection<?>> containPredicate;
     }
 
-    public PageList(Function<BaseCondition.Page, List<T>> queryFunction, Supplier<Integer> supplier) {
-        this(new BaseCondition.Page(1, 100), queryFunction, supplier);
+    public PageList(BaseCondition.Page page, Prepare<T> prepare) {
+        this.page = page;
+        this.prepare = prepare;
+        this.size = prepare.countSupplier.get();
+    }
+
+    public PageList(Prepare<T> prepare) {
+        this(new BaseCondition.Page(1, 100), prepare);
     }
 
     @Override
@@ -45,22 +50,17 @@ public class PageList<T> implements List<T> {
 
     @Override
     public boolean contains(Object o) {
-        return false;
+        return prepare.containPredicate.test(List.of(o));
     }
 
     @Override
     public Iterator<T> iterator() {
-        return new PageIterator<>(queryFunction);
+        return new PageIterator<>(this);
     }
 
     @Override
     public Object[] toArray() {
-        Object[] objects = new Object[size];
-        Iterator<T> tIterator = iterator();
-        for (int i = 0; i < objects.length && tIterator.hasNext(); i++) {
-            objects[i] = tIterator.next();
-        }
-        return objects;
+        return toArray(new Object[size]);
     }
 
     @Override
@@ -88,7 +88,7 @@ public class PageList<T> implements List<T> {
 
     @Override
     public boolean containsAll(Collection<?> c) {
-        throw new UnsupportedOperationException();
+        return prepare.containPredicate.test(c);
     }
 
     @Override
@@ -120,12 +120,17 @@ public class PageList<T> implements List<T> {
     public T get(int index) {
         checkElementIndex(index);
         if (index >= page.getStart() && index < page.getEnd()) {
-            return list.get((int) (index - page.getStart()));
+            return getPageList(this.page).get((int) (index - page.getStart()));
         } else {
             page.setPage((index / page.getPageSize()) + 1);
-            list = queryFunction.apply(page);
-            return this.get(index);
+            return getPageList(this.page).get(index);
         }
+    }
+
+    protected List<T> getPageList(BaseCondition.Page page) {
+        return ObjectUtils.getMapValueOrNewSafe(loaded, page.getPage(), () -> {
+            return prepare.queryFunction.apply(page);
+        });
     }
 
     private String outOfBoundsMsg(int index) {
@@ -179,7 +184,7 @@ public class PageList<T> implements List<T> {
 
     @Override
     public ListIterator<T> listIterator(int index) {
-        return new PageIterator<>(index, queryFunction);
+        return new PageIterator<>(index, this);
     }
 
     @Override

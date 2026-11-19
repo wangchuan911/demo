@@ -34,7 +34,7 @@ public class VertxServiceProxyFactoryBean<T> implements FactoryBean<T>, Invocati
     static final Pattern PATTERN = Pattern.compile("\\{([\\w\\-\\d\\.]+)\\}");
     static final Map<String, IVertxInvoker> iVertxInvokers = new HashMap<>(8, 0.9F);
     private Class<T> interfaces;
-    private Class<?> tagetClass;
+    private String tagetClass;
     private VertxServiceProxy serviceProxy;
     T instance;
     IVertxInvoker iVertxInvoker;
@@ -42,7 +42,7 @@ public class VertxServiceProxyFactoryBean<T> implements FactoryBean<T>, Invocati
     public VertxServiceProxyFactoryBean(Class<T> interfaces) throws ClassNotFoundException {
         this.interfaces = interfaces;
         this.serviceProxy = interfaces.getAnnotation(VertxServiceProxy.class);
-        this.tagetClass = this.serviceProxy.targetClass() == null || this.serviceProxy.targetClass() == Object.class ? Class.forName(serviceProxy.targetClassName()) : this.serviceProxy.targetClass();
+        this.tagetClass = serviceProxy.targetClassName();
     }
 
     @Override

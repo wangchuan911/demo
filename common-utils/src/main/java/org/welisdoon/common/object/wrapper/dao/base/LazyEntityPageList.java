@@ -43,12 +43,19 @@ public class LazyEntityPageList<T extends IEntity> implements List<T> {
 
     @Override
     public Object[] toArray() {
-        return list.toArray();
+        return toArray(new Object[size()]);
     }
 
     @Override
     public <T1> T1[] toArray(T1[] a) {
-        return list.toArray(a);
+        if (a.length < size())
+            a = (T1[]) java.lang.reflect.Array.newInstance(
+                    a.getClass().getComponentType(), size());
+        Iterator<T> tIterator = iterator();
+        for (int i = 0; i < a.length && tIterator.hasNext(); i++) {
+            a[i] = (T1) tIterator.next();
+        }
+        return a;
 
     }
 
