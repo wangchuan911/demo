@@ -203,6 +203,8 @@
                         <annotationProcessor>org.welisdoon.common.generator.ObjectClassGeneratorProcessor</annotationProcessor>
                         <annotationProcessor>org.welisdoon.common.object.wrapper.execute.ExecuteWrapperProcessor</annotationProcessor>
                         <annotationProcessor>org.welisdoon.common.object.wrapper.dao.base.EntityWrapperProcessor</annotationProcessor>
+                        <!--<annotationProcessor>org.welisdoon.common.vertx.VertxServiceWrapperProcessor</annotationProcessor>-->
+
                     </annotationProcessors>
                 </configuration>
             </plugin>

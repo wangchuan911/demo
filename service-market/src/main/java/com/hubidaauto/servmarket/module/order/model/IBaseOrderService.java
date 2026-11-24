@@ -16,7 +16,7 @@ import java.util.List;
  * @Author wang.zhidong
  * @Date 2021/8/16 17:04
  */
-@VertxServiceProxy(targetClassName = "com.hubidaauto.servmarket.module.order.service.BaseOrderService", address = "{wechat-app-hubida.appID}")
+@VertxServiceProxy(targetClass = "com.hubidaauto.servmarket.module.order.service.BaseOrderService", address = "{wechat-app-hubida.appID}")
 public interface IBaseOrderService {
     Future<OrderVO> order(String jsonText);
 

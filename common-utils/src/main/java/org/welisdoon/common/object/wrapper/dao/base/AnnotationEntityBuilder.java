@@ -57,8 +57,8 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
 
     protected AnnotationEntityBuilder(Class<? extends IEntity> aClass) {
         AnnotationEntityBuilder parent = null;
-        type = aClass;
-        if (!aClass.isInterface()) throw new IllegalStateException("只支持interface");
+//        if (!) throw new IllegalStateException("只支持interface");
+        type = aClass.isInterface() ? aClass : (Class<? extends IEntity>) aClass.getInterfaces()[0];
         for (Class<?> anInterface : aClass.getInterfaces()) {
             if (IEntity.class.isAssignableFrom(anInterface) && IEntity.class != anInterface) {
                 parent = AnnotationEntityBuilder.get((Class<? extends IEntity>) anInterface);
@@ -618,12 +618,8 @@ public class AnnotationEntityBuilder implements IEntity.BuildInfo {
         if (aClass.getAnnotation(Database.Main.class) != null) {
             return aClass;
         }
-        for (Class<?> anInterface : aClass.getInterfaces()) {
-            if (IEntity.class.isAssignableFrom(anInterface)) {
-                return getMain((Class) anInterface);
-            }
-        }
-        throw new IllegalStateException(aClass + "未定义Database.Main注解");
+        if (aClass.getSuperclass() == null) throw new IllegalStateException(aClass + "未定义Database.Main注解");
+        return getMain((Class<? extends IEntity>) aClass.getSuperclass());
     }
 
     static AnnotationEntityBuilder get(Class<? extends IEntity> anInterface) {

@@ -8,8 +8,15 @@ import com.sun.istack.NotNull;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
+import java.util.concurrent.Callable;
 
 public interface JsonUtils {
+
+    List<String> DEFAULT_READ_PACKAGE = List.of("java.util.stream", "java.io", "java.nio", "java.net");
+    List<Class<?>> DEFAULT_READ_CLASS = List.of(Runtime.class, Runnable.class, Callable.class);
+    List<Object> CUSTOMER_READ_OBJECTS = new LinkedList<>();
+
+
     static Object getKeyValue(JSON json, String longKey) {
         if (StringUtils.isEmpty(longKey)) {
             return json;
@@ -64,9 +71,23 @@ public interface JsonUtils {
             val = getValue((Collection<Object>) val, suffix);
         } else if (val instanceof String) {
             val = getValue((String) val, suffix);
+        } else if (noReadType(val.getClass())) {
+            val = null;
         } else if (!val.getClass().isPrimitive())
             val = getKeyValue((JSON) JSON.toJSON(val), suffix);
         return val;
+    }
+
+    static boolean noReadType(Class<?> val) {
+        return DEFAULT_READ_PACKAGE.stream().anyMatch(val.getName()::startsWith) || DEFAULT_READ_CLASS.stream().anyMatch(aClass -> aClass.isAssignableFrom(val)) || CUSTOMER_READ_OBJECTS.stream().anyMatch(o -> {
+            if (o == Class.class) {
+                return ((Class<?>) o).isAssignableFrom(val);
+            } else if (o instanceof String) {
+                return val.getName().startsWith((String) o);
+            } else {
+                return o.getClass().isAssignableFrom(val);
+            }
+        });
     }
 
     static Object getValue(String val, String longKey) {

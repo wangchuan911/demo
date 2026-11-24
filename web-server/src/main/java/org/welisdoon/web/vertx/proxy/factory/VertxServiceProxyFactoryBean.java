@@ -42,7 +42,7 @@ public class VertxServiceProxyFactoryBean<T> implements FactoryBean<T>, Invocati
     public VertxServiceProxyFactoryBean(Class<T> interfaces) throws ClassNotFoundException {
         this.interfaces = interfaces;
         this.serviceProxy = interfaces.getAnnotation(VertxServiceProxy.class);
-        this.tagetClass = serviceProxy.targetClassName();
+        this.tagetClass = serviceProxy.targetClass();
     }
 
     @Override

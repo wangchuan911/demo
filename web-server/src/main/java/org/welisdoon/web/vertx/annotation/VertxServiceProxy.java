@@ -16,7 +16,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface VertxServiceProxy {
 
-    String targetClassName() default "";
+    String targetClass();
 
     String address();
 

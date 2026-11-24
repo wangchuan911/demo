@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.welisdoon.common.object.wrapper.execute.ExecuteWrapper;
 import org.welisdoon.common.object.wrapper.execute.SpringProxyProcessor;
+import org.welisdoon.common.vertx.VertxServiceWrapper;
 import org.welisdoon.web.common.ApplicationContextProvider;
 import org.welisdoon.web.common.config.AbstractWechatConfiguration;
 import org.welisdoon.web.vertx.verticle.WorkerVerticle;
@@ -38,6 +39,7 @@ import java.util.*;
 @Service
 @ExecuteWrapper(SpringProxyProcessor.class)
 @Transactional(rollbackFor = Throwable.class)
+@VertxServiceWrapper(address = "{wechat-app-hubida.appID}")
 public class BaseOrderService {
 
     static Map<Long, IOrderService<?, ?>> ORDER_CLASSES = new HashMap<>();
