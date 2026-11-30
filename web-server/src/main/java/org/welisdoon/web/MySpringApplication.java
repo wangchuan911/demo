@@ -9,6 +9,7 @@ import javax.annotation.PostConstruct;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@Deprecated
 public abstract class MySpringApplication {
     static Class<? extends MySpringApplication> appClass;
 

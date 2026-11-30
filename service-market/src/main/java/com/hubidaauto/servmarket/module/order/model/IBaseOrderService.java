@@ -1,14 +1,7 @@
 package com.hubidaauto.servmarket.module.order.model;
 
-import com.hubidaauto.servmarket.module.order.entity.DetailVO;
-import com.hubidaauto.servmarket.module.order.entity.OrderCondition;
-import com.hubidaauto.servmarket.module.order.entity.OrderVO;
-import com.hubidaauto.servmarket.module.user.entity.AppUserVO;
-import com.hubidaauto.servmarket.module.workorder.entity.WorkOrderVO;
-import io.vertx.core.Future;
+import com.hubidaauto.servmarket.module.order.service.BaseOrderService$$ReturnTypeWrapper;
 import org.welisdoon.web.vertx.annotation.VertxServiceProxy;
-
-import java.util.List;
 
 /**
  * @Classname IServMallOrderService
@@ -17,27 +10,6 @@ import java.util.List;
  * @Date 2021/8/16 17:04
  */
 @VertxServiceProxy(targetClass = "com.hubidaauto.servmarket.module.order.service.BaseOrderService", address = "{wechat-app-hubida.appID}")
-public interface IBaseOrderService {
-    Future<OrderVO> order(String jsonText);
-
-    Future<Void> start(String jsonText);
-
-    Future<Void> workOrder(String jsonText);
-
-    Future<List<OrderVO>> list(OrderCondition condition);
-
-    Future<OrderVO> get(Long id);
-
-    Future<WorkOrderVO> getWorkOrder(String jsonText);
-
-    Future<List<WorkOrderVO>> getWorkOrders(String jsonText);
-
-    Future<List<DetailVO>> orderDetail(Long id);
-
-    Future<Void> dismiss(Long orderId);
-
-    Future<Void> modifyOrder(String jsonText);
-
-    Future<List<AppUserVO>> getWorkingUser(Long orderId);
+public interface IBaseOrderService extends BaseOrderService$$ReturnTypeWrapper {
 
 }

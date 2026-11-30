@@ -11,7 +11,6 @@ import org.springframework.core.type.filter.TypeFilter;
 import org.springframework.stereotype.Component;
 import org.welisdoon.common.object.wrapper.execute.BaseProxyProcessor;
 import org.welisdoon.common.object.wrapper.execute.ExecuteWrapper;
-import org.welisdoon.web.MySpringApplication;
 
 import java.io.IOException;
 import java.lang.annotation.Annotation;
@@ -27,6 +26,7 @@ import java.util.Objects;
 @Component
 public class BeanRemoveProcessor implements TypeFilter {
     List<Class<? extends Annotation>> annotations = List.of(SpringBootApplication.class, SpringBootConfiguration.class, EnableAutoConfiguration.class);
+    String mainClass;
 
     @Override
     public boolean match(MetadataReader metadataReader, MetadataReaderFactory metadataReaderFactory) throws IOException {
@@ -37,7 +37,15 @@ public class BeanRemoveProcessor implements TypeFilter {
                 return false;
 
             if (annotationMetadata.getAnnotationTypes().stream().anyMatch(s -> annotations.stream().anyMatch(aClass -> Objects.equals(s, aClass.getName())))) {
-                return !MySpringApplication.getAppClass().getName().equals(classMetadata.getClassName());
+                if (mainClass == null) {
+                    StackTraceElement[] stackTrace = new RuntimeException().getStackTrace();
+                    for (StackTraceElement stackTraceElement : stackTrace) {
+                        if ("main".equals(stackTraceElement.getMethodName())) {
+                            mainClass = stackTraceElement.getClassName();
+                        }
+                    }
+                }
+                return !mainClass.equals(classMetadata.getClassName());
             }
 
             if (annotationMetadata.getAnnotationTypes().contains(ExecuteWrapper.class.getName())) {

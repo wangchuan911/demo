@@ -1,9 +1,8 @@
-package org.welisdoon.common.vertx;
+package org.welisdoon.common.object.wrapper;
 
 import com.google.auto.service.AutoService;
 import com.google.common.base.Supplier;
 import com.google.common.base.Throwables;
-import org.welisdoon.common.object.wrapper.WrapperBeanElement;
 import org.welisdoon.common.object.wrapper.execute.BaseProxyProcessor;
 
 import javax.annotation.processing.*;
@@ -29,9 +28,9 @@ import java.util.stream.Collectors;
  * @Date 20:59
  */
 @AutoService(Processor.class)
-@SupportedAnnotationTypes({"org.welisdoon.common.vertx.VertxServiceWrapper"})
+@SupportedAnnotationTypes({"org.welisdoon.common.object.wrapper.ReturnTypeWrapper"})
 @SupportedSourceVersion(SourceVersion.RELEASE_11)
-public class VertxServiceWrapperProcessor extends AbstractProcessor {
+public class ReturnTypeWrapperProcessor extends AbstractProcessor {
 
 
     public void log(Diagnostic.Kind kind, String template, Object... objects) {
@@ -41,7 +40,7 @@ public class VertxServiceWrapperProcessor extends AbstractProcessor {
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
         try {
-            roundEnv.getElementsAnnotatedWith(VertxServiceWrapper.class).forEach(element -> {
+            roundEnv.getElementsAnnotatedWith(ReturnTypeWrapper.class).forEach(element -> {
                 if (((TypeElement) element).getNestingKind() != NestingKind.TOP_LEVEL) return;
                 if (((TypeElement) element).toString().contains("$")) return;
                 VertxServiceWrapperBean mainBean = VertxServiceWrapperBean.find((TypeElement) element, () -> new VertxServiceWrapperBean((TypeElement) element));
@@ -70,9 +69,7 @@ public class VertxServiceWrapperProcessor extends AbstractProcessor {
 
         @Override
         public String naming(TypeElement typeElement) {
-            StringBuilder name = new StringBuilder(typeElement.toString());
-            name = name.insert(name.lastIndexOf(".") + 1, "I");
-            return name.toString();
+            return typeElement.toString() + "$$ReturnTypeWrapper";
         }
 
 
@@ -91,14 +88,14 @@ public class VertxServiceWrapperProcessor extends AbstractProcessor {
 
 
         protected void build(StringBuilder raw, int level) {
-            String value = getAnnotationValue(getAnnotations(target, VertxServiceWrapper.class).get(0), "address");
-            append(raw, level, "@org.welisdoon.web.vertx.annotation.VertxServiceProxy(targetClass = \"{0}\", address = \"{1}\")", target.getQualifiedName().toString(), value);
+            String value = getAnnotationValue(getAnnotations(target, ReturnTypeWrapper.class).get(0), "value");
+            append(raw, level, "package {0};", implClassPath.substring(0, implClassPath.lastIndexOf(".")));
             append(raw, level, "public interface {0}'{' \n", implClassName);
             for (ExecutableElement method : getMethods(target)) {
                 if (method.getKind() != ElementKind.METHOD) continue;
                 if (!method.getModifiers().contains(javax.lang.model.element.Modifier.PUBLIC)) continue;
                 AtomicInteger atomicInteger = new AtomicInteger(0);
-                append(raw, level + 1, "io.vertx.core.Future<{0}>{1}({2});",
+                append(raw, level + 1, "{3}<{0}>{1}({2});",
                         Optional.of(method).map(executable -> {
                             TypeMirror returnType = executable.getReturnType();
                             TypeKind kind = returnType.getKind();
@@ -121,7 +118,7 @@ public class VertxServiceWrapperProcessor extends AbstractProcessor {
                                 case DECLARED: {
                                     DeclaredType dt = (DeclaredType) returnType;
                                     TypeElement te = (TypeElement) dt.asElement();
-                                    return te.getQualifiedName().toString();
+                                    return returnType.toString();
                                 }
 
                                 // 数组
@@ -135,7 +132,8 @@ public class VertxServiceWrapperProcessor extends AbstractProcessor {
                             }
                         }).get(),
                         method.getSimpleName().toString(),
-                        method.getParameters().stream().map(BaseProxyProcessor::getTypeFullName).map(s -> s + " arg" + atomicInteger.getAndIncrement()).collect(Collectors.joining(", ")));
+                        method.getParameters().stream().map(BaseProxyProcessor::getTypeFullName).map(s -> s + " arg" + atomicInteger.getAndIncrement()).collect(Collectors.joining(", ")),
+                        value);
             }
             append(raw, level, "'}'\n");
         }

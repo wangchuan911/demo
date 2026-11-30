@@ -1,4 +1,4 @@
-package org.welisdoon.common.vertx;
+package org.welisdoon.common.object.wrapper;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -14,8 +14,8 @@ import java.lang.annotation.Target;
 
 @Target({ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
-public @interface VertxServiceWrapper {
+public @interface ReturnTypeWrapper {
 
-    String address();
+    String value();
 
 }
